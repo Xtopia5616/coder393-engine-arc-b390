@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <cstdint>
 #include <cstdlib>
 
 namespace b390 {
@@ -28,6 +29,36 @@ inline int donor_past(int cached, int split) {
 // both endpoints cannot have evicted a required prefix through sliding.
 inline bool full_window(int swa, int tokens, int first, int last) {
     return swa == 2048 && tokens > 0 && tokens <= swa && first == 0 && last == tokens - 1;
+}
+
+// Unshifted text has exactly one position per token. A checkpoint taken
+// *before* the next prompt batch includes position last. Replaying last
+// again when creating the next checkpoint loses one position on each
+// restore. Check SWA coverage at the actual resume point, not at a later
+// position in the new prompt. Return zero to decline an unsafe checkpoint.
+inline int checkpoint_past(int swa, int prefix, bool has_new, int64_t count, int first, int last) {
+    if (swa != 2048 || prefix < 1 || count < 1 || first < 0 || last < first ||
+            count - 1 != last || last > prefix) return 0;
+    const int limit = prefix - (has_new ? 0 : 1);
+    const int past = static_cast<int>(std::min<int64_t>(limit, count));
+    return first <= std::max(0, past - swa + 1) ? past : 0;
+}
+
+// The same restored state can be retained only at its exact boundary,
+// before a new batch has been decoded. Do not infer identity from length:
+// the caller must pass the actual snapshot just loaded in this iteration.
+inline bool at_snapshot(int64_t count, int first, int last, int64_t start, int lo, int hi) {
+    return count > 0 && count == start && first >= 0 && first <= last &&
+           count - 1 == last && lo == first && hi == last;
+}
+
+// Fold a short continuation into one prefill only if the whole suffix fits
+// in this microbatch. Keep donor, system and user boundaries intact.
+inline bool compact_tail(int split, int user, int system, int start, int suffix,
+                         int occupied, int batch, int ubatch) {
+    return split < 0 && user <= start && system <= start && suffix > 0 &&
+           occupied >= 0 && ubatch > 0 && occupied <= batch &&
+           suffix <= batch - occupied && suffix <= ubatch - occupied % ubatch;
 }
 
 // Only compact the RAM representation of near-identical long prompts. This

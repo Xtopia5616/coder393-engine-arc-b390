@@ -19,6 +19,7 @@ struct common_speculative_draft_params {
     llama_tokens * result_q = nullptr;
     float temp = 0;
     int n_max = 6;
+    bool allow_parallel_copy = false;
 };
 static llama_context * llama_get_model(llama_context * ctx) { return ctx; }
 static llama_vocab * llama_model_get_vocab(llama_context *) { static llama_vocab v; return &v; }
@@ -102,6 +103,75 @@ static void run(const std::string & name) {
         REQUIRE(!b390::parallel_profile(3, "3"));
         REQUIRE(b390::parallel_profile(2, "2"));
         REQUIRE(b390::parallel_profile(4, "4"));
+    } else if (name == "mixed_copy" || name == "mixed_short" || name == "mixed_miss" ||
+               name == "mixed_denied" || name == "mixed_sample" || name == "mixed_reject") {
+        if (name == "mixed_short") src[14+7] = 3;
+        State state;
+        state.begin(src);
+        state.allow_wide = true;
+        auto history = src;
+        history.insert(history.end(),src.begin()+2,src.begin()+13);
+        llama_tokens out,q;
+        common_speculative_draft_params dp{&history,src[13],int(history.size()),&out};
+        dp.n_max = 4;
+        dp.allow_parallel_copy = name != "mixed_denied";
+        if (name == "mixed_miss") dp.id_last = 1001;
+        if (name == "mixed_sample") dp.temp = 0.25f;
+        if (name == "mixed_reject") dp.result_q = &q;
+        llama_context ctx;
+        const int expected = name == "mixed_copy" ? 15 : name == "mixed_short" ? 6 : 0;
+        REQUIRE(state.propose_for_batch(dp,4,&ctx) == (expected > 0));
+        REQUIRE(int(out.size()) == expected);
+        REQUIRE(dp.n_max == (expected ? expected : 4));
+        REQUIRE(state.pending == expected && state.policy.offer == expected && q.empty());
+        REQUIRE(std::equal(out.begin(),out.end(),src.begin()+14));
+    } else if (name == "snapshot_boundary") {
+        using b390::at_snapshot;
+        REQUIRE(at_snapshot(9496, 7448, 9495, 9496, 7448, 9495));
+        REQUIRE(!at_snapshot(9496, 7448, 9495, 9495, 7448, 9495));
+        REQUIRE(!at_snapshot(9496, 7448, 9495, 9496, 7449, 9495));
+        REQUIRE(!at_snapshot(9496, 7448, 9495, 9496, 7448, 9496));
+        REQUIRE(!at_snapshot(9496, 7448, 9494, 9496, 7448, 9494));
+        REQUIRE(!at_snapshot(9496, -1, 9495, 9496, -1, 9495));
+        REQUIRE(!at_snapshot(0, -1, -1, 0, -1, -1));
+    } else if (name == "compact_tail") {
+        using b390::compact_tail;
+        REQUIRE(compact_tail(-1, -1, -1, 8192, 24, 0, 2048, 512));
+        REQUIRE(compact_tail(-1, 8192, 100, 8192, 24, 488, 2048, 512));
+        REQUIRE(compact_tail(-1, 8120, 100, 8192, 24, 512, 2048, 512));
+        REQUIRE(!compact_tail(-1, 8120, 100, 8192, 24, 489, 2048, 512));
+        REQUIRE(!compact_tail(-1, 8120, 100, 8192, 24, 1000, 1023, 512));
+        REQUIRE(!compact_tail(-1, 8120, 100, 8192, 24, 1000, 1024, 0));
+        REQUIRE(!compact_tail(-1, 8193, 100, 8192, 24, 0, 2048, 512));
+        REQUIRE(!compact_tail(-1, 8120, 8193, 8192, 24, 0, 2048, 512));
+        REQUIRE(!compact_tail(8193, 8000, 100, 8192, 24, 0, 2048, 512));
+    } else if (name == "checkpoint_resume") {
+        using b390::checkpoint_past;
+        REQUIRE(checkpoint_past(2048, 9500, true, 9497, 7449, 9496) == 9497);
+        REQUIRE(checkpoint_past(2048, 9497, true, 9497, 7449, 9496) == 9497);
+        REQUIRE(checkpoint_past(2048, 9497, false, 9497, 7449, 9496) == 9496);
+        REQUIRE(checkpoint_past(2048, 9496, true, 9497, 7449, 9496) == 9496);
+        REQUIRE(checkpoint_past(2048, 9495, true, 9497, 7449, 9496) == 0);
+        REQUIRE(checkpoint_past(2048, 1, false, 1, 0, 0) == 0);
+        REQUIRE(checkpoint_past(2048, 1, true, 1, 0, 0) == 1);
+    } else if (name == "checkpoint_coverage") {
+        using b390::checkpoint_past;
+        REQUIRE(checkpoint_past(2048, 9500, true, 9495, 7449, 9494) == 0);
+        REQUIRE(checkpoint_past(2048, 9500, true, 9495, 7448, 9494) == 9495);
+        REQUIRE(checkpoint_past(2048, 9500, true, 9497, 7449, 9495) == 0);
+        REQUIRE(checkpoint_past(2048, 9500, true, 9497, -1, 9496) == 0);
+        REQUIRE(checkpoint_past(2048, 9500, true, 9497, 9497, 9496) == 0);
+        REQUIRE(checkpoint_past(2048, 3, true, INT64_MAX, 0, 2) == 0);
+        REQUIRE(checkpoint_past(2048, 0, true, 0, 0, -1) == 0);
+        REQUIRE(checkpoint_past(0, 3, true, 3, 0, 2) == 0);
+        REQUIRE(checkpoint_past(4096, 3, true, 3, 0, 2) == 0);
+    } else if (name == "checkpoint_cycles") {
+        int saved = 9497;
+        for (int i = 0; i < 256; ++i) {
+            const int prefix = i % 2 == 0 ? 9500 : 9497;
+            saved = b390::checkpoint_past(2048, prefix, true, saved, 7449, saved - 1);
+            REQUIRE(saved == 9497);
+        }
     } else if (name == "full_window") {
         REQUIRE(b390::full_window(2048, 1535, 0, 1534));
         REQUIRE(b390::full_window(2048, 2048, 0, 2047));
