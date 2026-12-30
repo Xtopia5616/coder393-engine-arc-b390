@@ -1,14 +1,18 @@
 # Coder393 on Intel Arc B390 · 推理后端
 
+部署时可直接使用 [Windows x64 免编译包](../docs/windows.md)。下面的构建步骤适用于开发和自行编译。
+
 **这套引擎与 [Coder393 Q3_LynnStyle 主模型和 DFlash2 FFN Q2_K 草稿模型](../docs/models.md)配套使用。** 主模型验证草稿模型提出的候选。启动时，引擎会检查 GPU、两份模型的架构和推理参数。日志出现 `b390-profile match=1 auto=1` 表示 B390 自动策略已启用。权重版本请另用 `python -X utf8 -B scripts/models.py` 核对。
 
 这里提供 Windows x64 的 C++、GLSL 源码与构建脚本。公开版沿用本地封板的推理策略。内部的 `v33` 至 `v55` 是历史实现标识，便于核对调度、日志与校准参数。项目版本见 [VERSION](../VERSION)。
 
 ## 从源码构建
 
-在仓库根目录使用 PowerShell 7.2 或更高版本。安装 Git、Python 3、CMake 3.22.1 或更高版本、Ninja、Visual Studio 的“使用 C++ 的桌面开发”工作负载和 Windows x64 Vulkan SDK。Visual Studio 附带的 Ninja 可以直接使用。建议在较短的工作目录下构建，以免嵌套依赖的文件名超出 Windows 路径上限。
+使用 PowerShell 7.2 或更高版本。安装 Git、Python 3.10+、CMake 3.22.1 或更高版本、Ninja、Visual Studio 的“使用 C++ 的桌面开发”工作负载和 Windows x64 Vulkan SDK。Visual Studio 附带的 Ninja 可以直接使用。建议在较短的工作目录下构建，以免嵌套依赖的文件名超出 Windows 路径上限。已有源码时，在仓库根目录执行下面的最后一行即可。
 
 ```powershell
+git clone https://github.com/Xtopia5616/coder393-on-intel-arc-b390.git
+cd coder393-on-intel-arc-b390
 pwsh -NoProfile -File .\engine\build.ps1 -Jobs 4
 ```
 
@@ -27,6 +31,8 @@ pwsh -NoProfile -File .\engine\build.ps1 -Jobs 4
 可以重复调用。若已有源码的提交号、补丁或新增文件与本次构建冲突，脚本会停止。选择另一个 `-WorkDir` 可以保留原有工作树。
 
 ## 从旧版本升级
+
+也可[下载 v1.0.1 免编译包](../docs/windows.md)，解压到新目录后用 `--model` 和 `--draft` 复用原有权重，无需本地编译。
 
 v1.0.1 的单行补全修复位于服务端 C++ 补丁中。只替换启动脚本或查看 `--version` 不能确认运行库已升级。已有 v1.0.0 构建时，先退出服务，使用一个新工作目录。下面的命令把新运行库放在独立目录，保留原有的 `runtime` 以便回退。
 
@@ -48,6 +54,16 @@ pwsh -NoProfile -File .\engine\build.ps1 -Jobs 4 `
   -VulkanLibrary .\deps\vulkan\lib\vulkan-1.lib `
   -ShadercRoot .\deps\vk-shaderc
 ```
+
+## 制作 Windows 发行包
+
+维护者在完整的 Release 构建后，从 [Python 官方](https://www.python.org/downloads/release/python-31411/) 下载 `python-3.14.11-embed-amd64.zip`，将原始压缩包放入 `build/`。保留构建工作目录，并确保 `runtime/` 里的九个文件与本次构建相同。在仓库根目录执行以下命令。
+
+```powershell
+python -X utf8 -B scripts/package_windows.py --build .\build --out .\dist
+```
+
+`--build` 对应构建时的 `-WorkDir`。脚本核对嵌入式 Python 包的 SHA-256、运行库内容和依赖许可文件，按文件清单生成 ZIP、包内 `SHA256SUMS.txt` 和包外 `.zip.sha256`。重复打包时请指定新的输出目录。发布前按[免编译部署](../docs/windows.md)用解压后的文件启动和检查服务。
 
 ## 源码范围
 

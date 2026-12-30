@@ -2,7 +2,7 @@
 
 [文档索引](README.md) · [编译后端](../engine/README.md) · [模型与校验](models.md) · [测试与复核](validation.md)
 
-以下命令在仓库根目录的 PowerShell 中运行。首次使用请先完成后端构建和两份模型的校验。默认服务只监听本机，一个请求槽，窗口为 131,072 个词元，输入、聊天模板与输出共用这个额度。
+在[免编译包](windows.md)的解压目录或已构建的仓库根目录运行以下命令。免编译包使用自带的 Python，将命令开头的 `python` 换成 `.\python\python.exe` 即可。首次使用请先[校验两份模型](models.md)。默认服务只监听本机，一个请求槽，窗口为 131,072 个词元，输入、聊天模板与输出共用这个额度。
 
 ## 启动与停止
 
@@ -43,7 +43,21 @@ $reply.choices[0].message.content
 $reply.timings | Select-Object cache_n, prompt_n, prompt_ms, predicted_per_second
 ```
 
-若要使用本项目的中文候选校准与原文复用，请显式传入 `temperature = 0`。非零温度下这些特定策略会让路给常规采样。服务启动时启用自动策略不代表每个请求都会触发复用。原文较短、候选存在冲突或近期验证收益较低时，服务会跳过部分提议。
+## 温度与采样
+
+**省略 `temperature` 时，配套主模型的实际默认值是 1.0。** 启动器保留主模型 GGUF 中的 `general.sampling.temp`。客户端或请求显式传入的值优先。启动参数 `--spec-draft-sampling greedy` 只决定草稿模型如何提议候选，主模型独立采样。
+
+| 请求设置 | 实际效果 |
+|---|---|
+| 省略或传 `1.0` | 使用配套主模型的默认采样温度。适合希望保留变化的续写 |
+| 传 `0` | 贪心选择当前最高分词元，减少采样波动，便于复测。代码和中文原文复用、中文候选校准、单行补全保护可以在满足各自条件时生效 |
+| 传其他正值，例如 `0.6` | 按请求温度采样，仍可使用常规 DFlash2。上述依赖零温度的策略不触发 |
+
+上面的算术示例、服务检查和基准请求都显式指定了 0。温度为 0 仍可能因计算精度或执行路径不同而出现输出差异。要查看当前服务默认值，可在 PowerShell 中运行以下命令。客户端若自动填入温度，请以实际发出的请求为准。
+
+```powershell
+(Invoke-RestMethod http://127.0.0.1:8093/props).default_generation_settings.params.temperature
+```
 
 ## 单行补全
 
@@ -93,5 +107,5 @@ $r.generation_settings.stop
 |---|---|
 | `Missing file`、`Invalid GGUF header` | 运行 `.\start.cmd --dry-run` 核对路径。`--check` 检查服务程序、八个运行库和模型文件头。要核对完整 SHA-256，请按[模型说明](models.md)运行校验脚本 |
 | 端口占用或连接失败 | 先确认之前的服务是否已退出。默认端口用 `Invoke-RestMethod http://127.0.0.1:8093/health` 检查。更换端口后可用 `python -X utf8 -B scripts/smoke.py --port 8100` 复核 |
-| 出现 `B390 profile mismatch` | 检查日志中的 `b390-check`，核对显卡、模型组合和服务程序路径。若混用了其他版本的 DLL，请按[构建指南](../engine/README.md)重新生成整套运行库 |
+| 出现 `B390 profile mismatch` | 检查日志中的 `b390-check`，核对显卡、模型组合和服务程序路径。若混用了其他版本的 DLL，请[重新解压整个 ZIP](windows.md)到新目录，或按[构建指南](../engine/README.md)重新生成整套运行库 |
 | 回复被截断 | 查看 `finish_reason`。若为 `length`，检查请求的 `max_tokens` 和剩余窗口，缩短输入或增加可用输出预算 |

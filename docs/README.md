@@ -9,11 +9,11 @@
 | 模型、量化、草稿算法、推理引擎分别是谁做的 | [贡献与成效](credits.md)，含模型卡、研究团队、关键合并记录和可核对的指标 |
 | 和官方原版相比，哪些场景更快，哪些会答错 | [四组实机对照](benchmark.md)，含复测命令、局限和错误复查 |
 | 自己复算速度、首字延迟和接受率 | [数据与完整表格](../benchmarks/b390-32k/v1.0.1/README.md) · [合成题与判分规则](../scripts/workloads.py) |
-| 早期优化如何演进，为什么选 V5.5 | [V2 至 V5.5 历史实验](history.md) · [V5.6 取舍与发布验证](validation.md) |
+| 早期优化如何演进，为什么选 V5.5 | [V2 至 V5.6 历史实验](history.md) · [V5.6 取舍与发布验证](validation.md) |
 
 ## 在 B390 上运行
 
-1. [构建 Windows Vulkan 后端](../engine/README.md)，确认依赖、上游版本和补丁。
+1. 推荐[下载 Windows 免编译包](windows.md)，包内自带引擎和 Python。开发者也可[从源码构建](../engine/README.md)。
 2. [准备两份 GGUF](models.md)，核对来源、许可证、文件大小和 SHA-256。
 3. [启动和接入客户端](usage.md)，配置端口、窗口、缓存，检查是否触发自动策略。
 4. [检查安装与回归测试](validation.md)。如需测性能，先关闭已启动的服务，再按[实测步骤](benchmark.md)执行。
@@ -24,4 +24,4 @@
 - [候选选择与片段复用](../engine/src/common) · [B390 Vulkan 内核](../engine/src/ggml/src/ggml-vulkan/b390)
 - [来源和授权范围](../NOTICE.md) · [本项目 MITNC-1.1](../LICENSE) · [上游 MIT](../licenses/llama.cpp.txt)
 
-公开版 **v1.0.1** 沿用内部 **V5.5** 日常策略，固定在 **llama.cpp b13681** 上。三个编号分别指项目版本、实验配置和上游构建。已有 v1.0.0 的用户请先看[升级步骤](../engine/README.md#从旧版本升级)和[单行补全行为](usage.md#单行补全)。
+公开版 **v1.0.1** 沿用内部 **V5.5** 日常策略，固定在 **llama.cpp b13681** 上。三个编号分别指项目版本、实验配置和上游构建。已有 v1.0.0 的用户可以[解压新版并复用权重](windows.md)或[从源码升级](../engine/README.md#从旧版本升级)。

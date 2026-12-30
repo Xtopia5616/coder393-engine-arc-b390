@@ -22,7 +22,7 @@ d826beb783958cef557b9f3600337244d072caa9d6557ed545d2f8351a4704c2  draft.gguf
 
 ## 使用已有文件
 
-从仓库根目录运行，替换下面两个示例路径。验证脚本默认只在本地读文件。启动器的 `--check` 核对服务程序、构建脚本生成的八个 DLL 和 GGUF 文件头，完整散列由第一条 Python 命令计算。
+使用 [Windows 免编译包](windows.md)时，将下面的 `python` 换成 `.\python\python.exe`。从源码运行时，在仓库根目录中执行。替换两个示例路径即可。验证脚本默认只在本地读文件。启动器的 `--check` 核对服务程序、八个 DLL 和 GGUF 文件头，完整散列由第一条 Python 命令计算。
 
 ```powershell
 $target = '.\models\target.gguf'
@@ -33,6 +33,8 @@ python -X utf8 -B scripts/models.py --model $target --draft $draft
 ```
 
 ## 从 Hugging Face 下载
+
+免编译包用户双击 `download-models.cmd` 即可。使用源码时执行下面的命令。
 
 ```powershell
 python -X utf8 -B scripts/models.py --download

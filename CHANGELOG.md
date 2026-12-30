@@ -6,7 +6,7 @@
 - [相同请求复测](benchmarks/b390-32k/v1.0.1/README.md)中，可判分的原始补全由 5/10 提升至 10/10。原有 29 项 128K 服务回归全部通过，输出摘要不变。
 - 新增[上游贡献与历史记录](docs/credits.md)、[文档索引](docs/README.md)和[四组实机对照](docs/benchmark.md)，提供合成题、逐题数据、复算和失败复查脚本。
 - 启动器显式 `--check` 增查八个运行库，服务检查新增 `--expect-context`。草稿权重、Vulkan 内核、首位选择与日常参数保持不变。
-- 从 v1.0.0 升级时需要[重新构建服务](engine/README.md#从旧版本升级)。模型文件可以复用。
+- 在同一版本的 Release 增补 [Windows x64 免编译包](docs/windows.md)与 SHA-256 校验文件，内含引擎和 Python。从 v1.0.0 升级可直接解压到新目录，也可[重新构建服务](engine/README.md#从旧版本升级)。两种方式都能复用原有模型。
 
 ## v1.0.0
 
