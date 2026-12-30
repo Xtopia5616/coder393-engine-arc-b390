@@ -19,11 +19,11 @@ APP_FILES = (
     "VERSION", "LICENSE", "NOTICE.md", "licenses/llama.cpp.txt",
     "launcher/__init__.py", "launcher/ram_guard.py", "launcher/run.py", "launcher/profile.json",
     "scripts/models.py", "scripts/smoke.py", "scripts/check_lines.py",
-    "scripts/compare.py", "scripts/workloads.py",
+    "scripts/compare.py", "scripts/workloads.py", "scripts/prefill.py",
 )
 WINDOWS_FILES = (
     "start.cmd", "download-models.cmd", "start-spellbreak.cmd", "download-spellbreak.cmd",
-    "smoke-test.cmd", "README.txt",
+    "smoke-test.cmd", "prefill-test.cmd", "README.txt",
 )
 BINARIES = ("llama-server.exe", *run.RUNTIME_LIBS)
 

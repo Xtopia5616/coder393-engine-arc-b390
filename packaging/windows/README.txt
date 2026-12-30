@@ -48,3 +48,8 @@ Project and licenses
    See licenses/third-party for runtime dependencies and python/LICENSE.txt for
    the official embedded Python distribution and its additional terms.
    https://www.python.org/downloads/release/python-31411/
+
+预填充测速
+   服务就绪后双击 prefill-test.cmd。脚本连续三次读入同一份 9,507 词元的长文。
+   每次关闭提示缓存，median_input_tps 表示三次输入速度的中位数。测速期间请暂停其他请求。
+   在终端中运行 .\prefill-test.cmd --runs 1 可只测一次。测速只连接本机服务。

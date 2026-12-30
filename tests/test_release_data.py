@@ -17,6 +17,18 @@ def read_run(directory, label):
 
 
 class ReleaseDataTests(unittest.TestCase):
+    def test_prefill_uses_new_input_and_server_prompt_time(self):
+        data = report.inputs(DATA, DATA / "v1.0.1/b390.json")
+        tables = report.analyze(data)["groups"]
+        expected = {"plain": 342.51, "stock3": 345.58, "stock15": 340.74, "b390-v1.0.1": 741.81}
+        for label, speed in expected.items():
+            first = tables["prefill"][label]
+            self.assertEqual((first["new_input"], first["cached"]), (9507, 0))
+            self.assertEqual(round(first["input_tps"], 2), speed)
+            follow = tables["follow"][label]
+            self.assertGreater(follow["cached"], follow["new_input"])
+            self.assertAlmostEqual(follow["input_tps"], 1000 * follow["new_input"] / follow["pp_ms"])
+
     def test_single_line_fix(self):
         current = DATA / "v1.0.1"
         data = report.inputs(DATA, current / "b390.json")

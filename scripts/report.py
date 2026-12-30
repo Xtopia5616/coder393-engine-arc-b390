@@ -72,6 +72,7 @@ def summarize(rows, ref):
     total = lambda key: sum(r[key] for r in rows)
     n, a, d = total("n"), total("accepted"), total("proposed")
     return dict(cases=len(rows), tokens=n, tps=1000*n/total("decode_ms"),
+                input_tps=1000*total("prompt")/total("pp_ms"),
                 first_ms=median(r["first_ms"] for r in rows),
                 wall_s=total("wall_ms")/1000, pp_ms=total("pp_ms"), new_input=total("prompt"),
                 cached=total("cached"), accepted=a, proposed=d, acceptance_pct=100*a/d if d else None,
@@ -102,6 +103,11 @@ def markdown(report):
     print("## 对照结果\n")
     print(f"窗口 {report['context']}。正文变化按返回文本的 SHA-256 与 {base} 比较。首字为每组首个非空文本块耗时的中位数，等待为整组合计，不含启动和预热。固定长度补全汇总了中文续写、英文续写和新写 Python，各行有重叠。\n")
     print("进程启动至就绪用时 " + "，".join(f"{k} {s:.3f} s" for k,s in report["startup_s"].items()) + "。\n")
+    print("| 首次长文预填充 | 新输入词元 | 缓存词元 | 预填充 ms | 输入 tps |")
+    print("|---|---:|---:|---:|---:|")
+    for label, row in report["groups"]["prefill"].items():
+        print(f"| {label} | {row['new_input']} | {row['cached']} | {row['pp_ms']:.3f} | {row['input_tps']:.2f} |")
+    print()
     print("| 任务 | 配置 | 输出词元 | 生成 t/s | 首字 ms | 等待 s | 接受 / 送验 | 接受率 | 通过 / 判定 | 正文变化数 |")
     print("|---|---|---:|---:|---:|---:|---:|---:|---:|---:|")
     for group, table in report["groups"].items():

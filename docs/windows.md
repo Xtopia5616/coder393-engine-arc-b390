@@ -56,6 +56,7 @@ $draft = 'D:\GGUF\draft.gguf'
 |---|---|
 | `.\start.cmd --check` | 离线检查运行文件、原版及草稿的 GGUF 文件头。合并版追加 `--spellbreak` |
 | `.\python\python.exe -X utf8 -B scripts/models.py` | 离线核对原版和草稿的 SHA-256。合并版追加 `--spellbreak` |
+| `.\prefill-test.cmd --runs 3` | [预填充测速](benchmark.md#prefill)，每次新读入 9,507 词元，服务需已启动 |
 | `.\smoke-test.cmd --port 8100` | 检查改用 8100 端口的服务 |
 | `.\python\python.exe -X utf8 -B scripts/check_lines.py` | 对运行中的本机服务执行单行补全检查 |
 

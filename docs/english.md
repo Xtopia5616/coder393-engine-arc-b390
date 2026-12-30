@@ -10,15 +10,16 @@ Choose either the [original Q3_LynnStyle target](https://huggingface.co/nerkyor/
 
 On two refactoring tasks, upstream DFlash2 with a draft cap of 15 cut combined wait time from **59.36 s to 17.11 s**. The B390 engine reduced it by another **39% to 10.43 s**. All four configurations returned byte-identical code.
 
-| Task | Official, no draft | Official, cap 3 | Official, cap 15 | B390 v1.0.1 |
+| Task | Official, no draft | Official, cap 3 | Official, cap 15 | This project |
 |---|---:|---:|---:|---:|
+| Uncached prefill, 9,507 tokens | 342.51 input tps | 345.58 input tps | 340.74 input tps | **741.81 input tps** |
 | Python and C++ refactoring | 7.19 tps | 15.83 tps | 28.67 tps | **46.32 tps** |
 | Chinese editing | 7.23 tps | 15.99 tps | 29.90 tps | **52.98 tps** |
 | Chinese prose | 7.27 tps | 5.54 tps | 2.97 tps | **8.57 tps** |
 | Two short Chinese answers, total | 3.93 s | 2.95 s | 3.85 s | **1.84 s** |
 | Four long-document lookups via chat, total | 56.79 s | 46.55 s | 65.57 s | **25.23 s** |
 
-All four configurations used the original target on the same machine for one pass at 32K and temperature 0. Official configurations passed one of two edits. This engine passed both with a shorter response. Prose was timed only. [Results and test conditions](benchmark.md) · [Per-request data](../benchmarks/b390-32k/v1.0.1/README.md)
+Uncached prefill took 12.82 s, compared with 27.51 s for the fastest upstream configuration. Run `prefill-test.cmd` with a local server ready to [repeat the test](benchmark.md#prefill). All four configurations used the original target on the same machine for one pass at 32K and temperature 0. Official configurations passed one of two edits. This engine passed both with a shorter response. Prose was timed only. [Results and test conditions](benchmark.md) · [Per-request data](../benchmarks/b390-32k/v1.0.1/README.md)
 
 ## Contributors
 

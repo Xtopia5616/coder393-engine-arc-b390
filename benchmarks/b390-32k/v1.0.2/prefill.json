@@ -1,0 +1,79 @@
+{
+  "version": "1.0.2",
+  "device": "Intel Arc B390",
+  "context": 32768,
+  "case": "key0",
+  "temperature": 0,
+  "seed": 42,
+  "stream": false,
+  "cache_prompt": false,
+  "warmup": "Warm up.",
+  "warmup_n_predict": 1,
+  "draft": "FFN Q2_K",
+  "models": {
+    "target": {
+      "rows": [
+        {
+          "run": 1,
+          "prompt": 9507,
+          "cached": 0,
+          "pp_ms": 12828.784,
+          "tps": 741.07,
+          "ok": true,
+          "stop": "eos"
+        },
+        {
+          "run": 2,
+          "prompt": 9507,
+          "cached": 0,
+          "pp_ms": 12723.131,
+          "tps": 747.22,
+          "ok": true,
+          "stop": "eos"
+        },
+        {
+          "run": 3,
+          "prompt": 9507,
+          "cached": 0,
+          "pp_ms": 12713.44,
+          "tps": 747.79,
+          "ok": true,
+          "stop": "eos"
+        }
+      ],
+      "median_input_tps": 747.22
+    },
+    "spellbreak": {
+      "rows": [
+        {
+          "run": 1,
+          "prompt": 9507,
+          "cached": 0,
+          "pp_ms": 12608.083,
+          "tps": 754.04,
+          "ok": true,
+          "stop": "eos"
+        },
+        {
+          "run": 2,
+          "prompt": 9507,
+          "cached": 0,
+          "pp_ms": 12694.849,
+          "tps": 748.89,
+          "ok": true,
+          "stop": "eos"
+        },
+        {
+          "run": 3,
+          "prompt": 9507,
+          "cached": 0,
+          "pp_ms": 12834.174,
+          "tps": 740.76,
+          "ok": true,
+          "stop": "eos"
+        }
+      ],
+      "median_input_tps": 748.89
+    }
+  }
+}

@@ -70,7 +70,8 @@ class WindowsPackageTests(unittest.TestCase):
                      "models/README.txt", "licenses/third-party/notice.txt"}
             names.update("runtime/" + name for name in pack.BINARIES)
             self.assertCountEqual(archive.namelist(), [folder + n for n in names | {"SHA256SUMS.txt"}])
-            for name in ("start.cmd", "start-spellbreak.cmd", "download-models.cmd", "download-spellbreak.cmd"):
+            for name in ("start.cmd", "start-spellbreak.cmd", "download-models.cmd",
+                         "download-spellbreak.cmd", "prefill-test.cmd"):
                 script = archive.read(folder + name)
                 self.assertIn(b"\r\n", script)
                 self.assertNotIn(b"\n", script.replace(b"\r\n", b""))
