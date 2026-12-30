@@ -1,5 +1,11 @@
 # 更新记录
 
+## v1.0.2
+
+- 新增 [Xtopia Spellbreak Q3 合并版](https://huggingface.co/Xtopia/Muse-Glimmer-1.5-30B-Coder393-EfficientThink-Spellbreak-GGUF)。Windows 包提供 `download-spellbreak.cmd` 和 `start-spellbreak.cmd`，命令行使用 `--spellbreak`。原版仍为 `start.cmd` 的默认主模型。两个入口共用同一份草稿，下载器按所选主模型核对 SHA-256。
+- 修复 Spellbreak 在部分单行补全中写完正文后继续重复要求的问题。正文开始前仍拦截过早出现的消息结束标记，开始后允许它结束本次输出。规则限于符合条件的原生单行贪心补全，原版、聊天与用户明确指定的采样约束保持原有行为。[复测记录](docs/validation.md#v102)
+- 启动时显示所选模型，改进缺少模型及端口占用的提示。升级时将新版解压到新目录，可直接复用现有权重。[Windows 使用说明](docs/windows.md)
+
 ## v1.0.1
 
 - 修复 B390 原生单行补全在正文前后插入新聊天轮次的问题。对适用请求，通过上游采样器抑制 Muse 的消息分隔符，并使用上游停止串处理新轮次。保留真正的 EOS 和 EOT。具体范围与退出方法见[使用说明](docs/usage.md#单行补全)。

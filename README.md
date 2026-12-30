@@ -2,9 +2,9 @@
 
 这是 **Muse Glimmer 1.5 30B Coder393 的配套 Windows 推理引擎**，专为 **Intel Arc B390** 调优了 Vulkan 计算内核和 DFlash2 投机解码。
 
-**[下载 Windows x64 免编译包](https://github.com/Xtopia5616/coder393-on-intel-arc-b390/releases/download/v1.0.1/coder393-on-intel-arc-b390-v1.0.1-windows-x64.zip)** · [快速开始](#快速开始) · [历代优化](#历代优化) · [实测与复现](docs/benchmark.md) · [贡献与成效](docs/credits.md) · [文档索引](docs/README.md) · [English](docs/english.md)
+**[下载 Windows x64 免编译包](https://github.com/Xtopia5616/coder393-on-intel-arc-b390/releases/download/v1.0.2/coder393-on-intel-arc-b390-v1.0.2-windows-x64.zip)** · [快速开始](#快速开始) · [历代优化](#历代优化) · [实测与复现](docs/benchmark.md) · [贡献与成效](docs/credits.md) · [文档索引](docs/README.md) · [English](docs/english.md)
 
-**配套模型（Hugging Face）**　[主模型 Q3_LynnStyle](https://huggingface.co/nerkyor/Muse-Glimmer-1.5-30B-Coder393-EfficientThink/blob/3e1508a670e83a619ee9b7d932455bfc4b752ede/GGUF/Muse-Glimmer-1.5-30B-Coder393-EfficientThink-Q3_LynnStyle.gguf) ＋ [草稿模型 FFN Q2_K](https://huggingface.co/Xtopia/Muse-Glimmer-1.5-30B-Coder393-EfficientThink-Spellbreak-GGUF/blob/3b50624f52d505d380af200c23b3b8419ad6ce19/dflash-Muse-Glimmer-1.5-30B-Coder393-Assistant-FFN_Q2_K.gguf) · [下载与校验](docs/models.md)
+**主模型二选一**　[Xtopia 的 Spellbreak Q3 合并版](https://huggingface.co/Xtopia/Muse-Glimmer-1.5-30B-Coder393-EfficientThink-Spellbreak-GGUF/blob/3b50624f52d505d380af200c23b3b8419ad6ce19/Muse-Glimmer-1.5-30B-Coder393-EfficientThink-Spellbreak-Q3_LynnStyle.gguf) 或 [nerkyor 的原版 Q3](https://huggingface.co/nerkyor/Muse-Glimmer-1.5-30B-Coder393-EfficientThink/blob/3e1508a670e83a619ee9b7d932455bfc4b752ede/GGUF/Muse-Glimmer-1.5-30B-Coder393-EfficientThink-Q3_LynnStyle.gguf)。两者共用 [DFlash2 FFN Q2_K 草稿](https://huggingface.co/Xtopia/Muse-Glimmer-1.5-30B-Coder393-EfficientThink-Spellbreak-GGUF/blob/3b50624f52d505d380af200c23b3b8419ad6ce19/dflash-Muse-Glimmer-1.5-30B-Coder393-Assistant-FFN_Q2_K.gguf)。Spellbreak 已合并强度 0.5 的 LoRA，可直接启动。
 
 ## 同一台 B390 上，实际快多少
 
@@ -18,7 +18,7 @@ Python 和 C++ 各一道重构题，四组返回的代码逐字一致。官方�
 | 中文短答，2 题合计等待 | 3.93 秒 | 2.95 秒 | 3.85 秒 | **1.84 秒** |
 | 长文查码，聊天接口 4 题总等待 | 56.79 秒 | 46.55 秒 | 65.57 秒 | **25.23 秒** |
 
-同机单轮实测，32K 窗口，固定[温度 0](docs/usage.md#温度与采样)以减少采样波动。中文编辑通过率为官方版 1/2、本项目 2/2，输出长度不同。续写仅测速。[测试条件、接受率与完整结果](docs/benchmark.md)
+上表使用 nerkyor 原版主模型，项目版为 v1.0.1。同机单轮实测，32K 窗口，固定[温度 0](docs/usage.md#温度与采样)以减少采样波动。中文编辑通过率为官方版 1/2、本项目 2/2，输出长度不同。续写仅测速。[测试条件、接受率与完整结果](docs/benchmark.md)
 
 ## 这些收益来自哪里
 
@@ -34,19 +34,26 @@ Python 和 C++ 各一道重构题，四组返回的代码逐字一致。官方�
 
 ### 方式一　下载 Release（推荐）
 
-1. 下载 [v1.0.1 Windows x64 ZIP](https://github.com/Xtopia5616/coder393-on-intel-arc-b390/releases/download/v1.0.1/coder393-on-intel-arc-b390-v1.0.1-windows-x64.zip)（约 28 MB），完整解压到可写的 NTFS 目录。包内含引擎和 Python，无需编译。[SHA-256](https://github.com/Xtopia5616/coder393-on-intel-arc-b390/releases/download/v1.0.1/coder393-on-intel-arc-b390-v1.0.1-windows-x64.zip.sha256) · [驱动与运行库](docs/windows.md)
-2. 阅读[模型条款](docs/models.md)，双击 `download-models.cmd` 下载并校验两份配套 GGUF（约 14.9 GB）。已有权重可[直接指定路径](docs/models.md#使用已有文件)。
-3. 双击 `start.cmd`。服务就绪后，在解压目录另开终端运行 `.\smoke-test.cmd`，预期答案为 `96`。
+1. 下载 [v1.0.2 Windows x64 ZIP](https://github.com/Xtopia5616/coder393-on-intel-arc-b390/releases/download/v1.0.2/coder393-on-intel-arc-b390-v1.0.2-windows-x64.zip)（约 28 MB），完整解压到可写的 NTFS 目录。包内含引擎和 Python，无需编译。[SHA-256](https://github.com/Xtopia5616/coder393-on-intel-arc-b390/releases/download/v1.0.2/coder393-on-intel-arc-b390-v1.0.2-windows-x64.zip.sha256) · [驱动与运行库](docs/windows.md)
+2. 阅读[模型条款](docs/models.md)，按下表选一行，先双击下载脚本，再双击启动脚本。首次下载约 14.9 GB。已有模型可[直接指定路径](docs/models.md#使用已有文件)。
+3. 服务就绪后，在解压目录另开 PowerShell 运行 `.\smoke-test.cmd`，预期答案为 `96`。切换模型前按 Ctrl+C 停止当前服务。
+
+| 选择主模型 | 下载并校验 | 启动 |
+|---|---|---|
+| [Xtopia Spellbreak 合并版](https://huggingface.co/Xtopia/Muse-Glimmer-1.5-30B-Coder393-EfficientThink-Spellbreak-GGUF) | `download-spellbreak.cmd` | `start-spellbreak.cmd` |
+| nerkyor 原版（默认） | `download-models.cmd` | `start.cmd` |
+
+两个入口共用草稿，主模型分开保存。v1.0.2 修复了 Spellbreak 单行补全写完正文后重复输出指令的问题。[查看复测条件和结果](docs/validation.md#v102)
 
 ### 方式二　从源码构建
 
-需要修改引擎时，按[源码构建指南](engine/README.md#从源码构建)编译，再[准备配套模型](docs/models.md)并运行 `.\start.cmd`。
+需要修改引擎时，按[源码构建指南](engine/README.md#从源码构建)编译，再[准备配套模型](docs/models.md)。使用 Spellbreak 运行 `.\start-spellbreak.cmd`，使用原版运行 `.\start.cmd`。
 
 ### 接入客户端
 
 OpenAI 兼容基址为 `http://127.0.0.1:8093/v1`，按 Ctrl+C 停止。**配套主模型默认温度为 1.0**。复现测速、局部编辑或重构时，建议在请求中设 `temperature = 0`。满足其他条件时，引擎可复用原文或校准中文候选。[温度与采样](docs/usage.md#温度与采样)
 
-**v1.0.1** 沿用内部 v0.5.5 策略，默认单槽、128K、Q4_0 KV、内存提示缓存。可用物理内存低于 256 MiB 时停止推理。[参数和故障排查](docs/usage.md) · [测试与版本选择](docs/validation.md) · [更新记录](CHANGELOG.md)
+**v1.0.2** 沿用内部 v0.5.5 策略，默认单槽、128K、Q4_0 KV、内存提示缓存。可用物理内存低于 256 MiB 时停止推理。[参数和故障排查](docs/usage.md) · [测试与版本选择](docs/validation.md) · [更新记录](CHANGELOG.md)
 
 ## 历代优化
 

@@ -21,7 +21,10 @@ APP_FILES = (
     "scripts/models.py", "scripts/smoke.py", "scripts/check_lines.py",
     "scripts/compare.py", "scripts/workloads.py",
 )
-WINDOWS_FILES = ("start.cmd", "download-models.cmd", "smoke-test.cmd", "README.txt")
+WINDOWS_FILES = (
+    "start.cmd", "download-models.cmd", "start-spellbreak.cmd", "download-spellbreak.cmd",
+    "smoke-test.cmd", "README.txt",
+)
 BINARIES = ("llama-server.exe", *run.RUNTIME_LIBS)
 
 
@@ -69,7 +72,11 @@ def package(build, python_zip, out):
     files["launcher/portable.py"] = (portable / "portable.py").read_bytes()
     for name in WINDOWS_FILES:
         files[name] = (portable / name).read_text(encoding="utf-8").replace("\n", "\r\n").encode()
-    files["models/README.txt"] = b"target.gguf and draft.gguf go here. See ..\\README.txt.\r\n"
+    files["models/README.txt"] = (
+        b"Original: target.gguf + draft.gguf (download-models.cmd)\r\n"
+        b"Spellbreak: spellbreak.gguf + draft.gguf (download-spellbreak.cmd)\r\n"
+        b"Both presets share one draft.gguf. See ..\\README.txt.\r\n"
+    )
     name = f"coder393-on-intel-arc-b390-v{run.version()}-windows-x64.zip"
     archive = archive_bytes(files, f"coder393-b390-v{run.version()}")
     digest = f"{sha256(archive).hexdigest()}  {name}\n"

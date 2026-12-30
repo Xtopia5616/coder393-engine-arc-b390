@@ -1,10 +1,10 @@
 # coder393-on-intel-arc-b390
 
-[Windows x64 ZIP](https://github.com/Xtopia5616/coder393-on-intel-arc-b390/releases/download/v1.0.1/coder393-on-intel-arc-b390-v1.0.1-windows-x64.zip) · [Quick start](#windows-x64-release-recommended) · [中文首页](../README.md) · [Attribution](credits.md) · [Benchmark](benchmark.md) · [Model files](models.md) · [Build](../engine/README.md) · [Licensing](../NOTICE.md)
+[Windows x64 ZIP](https://github.com/Xtopia5616/coder393-on-intel-arc-b390/releases/download/v1.0.2/coder393-on-intel-arc-b390-v1.0.2-windows-x64.zip) · [Quick start](#windows-x64-release-recommended) · [中文首页](../README.md) · [Attribution](credits.md) · [Benchmark](benchmark.md) · [Model files](models.md) · [Build](../engine/README.md) · [Licensing](../NOTICE.md)
 
 This Windows inference engine pairs **Muse Glimmer 1.5 30B Coder393** with a DFlash2 draft model. Its Vulkan kernels and speculative decoding are tuned for **Intel Arc B390**.
 
-**Paired models on Hugging Face** · [Q3_LynnStyle target](https://huggingface.co/nerkyor/Muse-Glimmer-1.5-30B-Coder393-EfficientThink/blob/3e1508a670e83a619ee9b7d932455bfc4b752ede/GGUF/Muse-Glimmer-1.5-30B-Coder393-EfficientThink-Q3_LynnStyle.gguf) + [FFN Q2_K draft](https://huggingface.co/Xtopia/Muse-Glimmer-1.5-30B-Coder393-EfficientThink-Spellbreak-GGUF/blob/3b50624f52d505d380af200c23b3b8419ad6ce19/dflash-Muse-Glimmer-1.5-30B-Coder393-Assistant-FFN_Q2_K.gguf) · [Download and verify](models.md)
+Choose either the [original Q3_LynnStyle target](https://huggingface.co/nerkyor/Muse-Glimmer-1.5-30B-Coder393-EfficientThink/blob/3e1508a670e83a619ee9b7d932455bfc4b752ede/GGUF/Muse-Glimmer-1.5-30B-Coder393-EfficientThink-Q3_LynnStyle.gguf) (default) or the [Spellbreak merge](https://huggingface.co/Xtopia/Muse-Glimmer-1.5-30B-Coder393-EfficientThink-Spellbreak-GGUF/blob/3b50624f52d505d380af200c23b3b8419ad6ce19/Muse-Glimmer-1.5-30B-Coder393-EfficientThink-Spellbreak-Q3_LynnStyle.gguf). Both use the same [FFN Q2_K draft](https://huggingface.co/Xtopia/Muse-Glimmer-1.5-30B-Coder393-EfficientThink-Spellbreak-GGUF/blob/3b50624f52d505d380af200c23b3b8419ad6ce19/dflash-Muse-Glimmer-1.5-30B-Coder393-Assistant-FFN_Q2_K.gguf). Xtopia merged the Spellbreak LoRA at scale 0.5, so no separate adapter is needed.
 
 ## Performance on Intel Arc B390
 
@@ -18,7 +18,7 @@ On two refactoring tasks, upstream DFlash2 with a draft cap of 15 cut combined w
 | Two short Chinese answers, total | 3.93 s | 2.95 s | 3.85 s | **1.84 s** |
 | Four long-document lookups via chat, total | 56.79 s | 46.55 s | 65.57 s | **25.23 s** |
 
-One pass on the same machine at 32K and temperature 0. Official configurations passed one of two edits. This engine passed both with a shorter response. Prose was timed only. [Results and test conditions](benchmark.md) · [Per-request data](../benchmarks/b390-32k/v1.0.1/README.md)
+All four configurations used the original target on the same machine for one pass at 32K and temperature 0. Official configurations passed one of two edits. This engine passed both with a shorter response. Prose was timed only. [Results and test conditions](benchmark.md) · [Per-request data](../benchmarks/b390-32k/v1.0.1/README.md)
 
 ## Contributors
 
@@ -28,9 +28,14 @@ Xtopia (this project) requantized the draft model's feed-forward weights, shrink
 
 ## Windows x64 release (recommended)
 
-1. Download the **[v1.0.1 Windows x64 ZIP, 28 MB](https://github.com/Xtopia5616/coder393-on-intel-arc-b390/releases/download/v1.0.1/coder393-on-intel-arc-b390-v1.0.1-windows-x64.zip)** and [SHA-256 checksum](https://github.com/Xtopia5616/coder393-on-intel-arc-b390/releases/download/v1.0.1/coder393-on-intel-arc-b390-v1.0.1-windows-x64.zip.sha256). Extract the whole ZIP to a writable NTFS folder. The package includes the engine and embedded Python. You need an Intel driver with Vulkan support and the [Microsoft Visual C++ v14 x64 runtime](https://aka.ms/vc14/vc_redist.x64.exe).
-2. Review the [model terms](models.md), then run `download-models.cmd` to download and verify the paired weights (about 14.9 GB). If you already have both files, skip the download and pass `--model PATH --draft PATH` to `start.cmd` in step 3.
-3. Run `start.cmd` once. When the server is ready, run `.\smoke-test.cmd` in a second terminal in the same folder. Expect `96` and a `stop` finish reason.
+1. Download the **[v1.0.2 Windows x64 ZIP](https://github.com/Xtopia5616/coder393-on-intel-arc-b390/releases/download/v1.0.2/coder393-on-intel-arc-b390-v1.0.2-windows-x64.zip)** and [SHA-256 checksum](https://github.com/Xtopia5616/coder393-on-intel-arc-b390/releases/download/v1.0.2/coder393-on-intel-arc-b390-v1.0.2-windows-x64.zip.sha256). Extract the whole ZIP to a writable NTFS folder. The package includes the engine and embedded Python. You need an Intel driver with Vulkan support and the [Microsoft Visual C++ v14 x64 runtime](https://aka.ms/vc14/vc_redist.x64.exe).
+2. Review the [model terms and checksums](models.md). Choose one row below and double-click its download script, then its launcher. Each pair needs about 14.9 GB. Both targets together with the shared draft use about 28.7 GB.
+3. When the server is ready, run `.\smoke-test.cmd` in a second terminal in the same folder. Expect `96` and a `stop` finish reason. Press Ctrl+C and wait for shutdown before switching models.
+
+| Target | Download and verify | Start |
+|---|---|---|
+| Original (default) | `download-models.cmd` | `start.cmd` |
+| Spellbreak | `download-spellbreak.cmd` | `start-spellbreak.cmd` |
 
 ## Build from source
 
@@ -43,7 +48,7 @@ cd coder393-on-intel-arc-b390
 pwsh -NoProfile -File .\engine\build.ps1 -Jobs 4
 ```
 
-Use both GGUF files linked above with this engine. Other weights may not activate the same optimizations. Review the [model sources and terms](models.md) before downloading. The downloader verifies the size and SHA-256 of each file.
+Review the [model sources and terms](models.md) before downloading. The following commands download and verify the original target and draft, check the runtime files and start the server.
 
 ```powershell
 python -X utf8 -B scripts/models.py --download
@@ -51,9 +56,13 @@ python -X utf8 -B scripts/models.py --download
 .\start.cmd
 ```
 
-To reuse existing weights, pass `--model PATH --draft PATH` to the launcher and to the model checker. In a second shell, run `python -X utf8 -B scripts/smoke.py` in the project directory.
+For Spellbreak, run `python -X utf8 -B scripts/models.py --spellbreak --download` and `.\start.cmd --spellbreak`. Omit `--download` to verify file sizes and SHA-256 locally. To reuse existing files, pass `--model PATH --draft PATH` to both commands. Keep `--spellbreak` when using custom paths for the merged model. In a second shell, run `python -X utf8 -B scripts/smoke.py` in the project directory.
 
 ## Client settings
+
+The `--spellbreak` preset overrides `general.name` in memory so the Chinese draft vocabulary optimization recognizes the merged model. The GGUF on disk stays unchanged. Clients see the model ID `Coder393-Spellbreak`.
+
+For [eligible single-line requests](usage.md#单行补全) to the native `/completion` endpoint at temperature 0 with a newline stop, the original preset retains the v1.0.1 rule that suppresses `<|eom|>` throughout generation. Spellbreak sets `CODER_B390_LINE_EOM=1`. It suppresses that token only until the answer has visible content, then treats it as an end signal to avoid continuing into repeated instructions. Chat and OpenAI-compatible endpoints are unaffected.
 
 The paired target defaults to **temperature 1.0** when the client omits the setting. We set `temperature = 0` in benchmarks to reduce sampling variance. Greedy requests can also use the B390 text reuse and Chinese candidate calibration paths. Regular DFlash2 can still run at positive temperatures.
 
@@ -121,7 +130,7 @@ Prefill measures prompt processing. Each row compares a separate experiment. The
 | v0.5.5 | Calibrate later draft positions and recognize explicit replacements | Nine edits 42.46 → 44.81 tps, acceptance 76.25% → 78.02% |
 | v0.5.6 trial | Train a first-position selector over 16 candidates | Eight fresh continuations at a 128K window, 9.26 → 9.28 tps, about 17 ms saved per passage. Not adopted |
 
-**Release v1.0.1 uses the internal v0.5.5 policy.** [Selection criteria](validation.md#选型依据) · [Current settings](../launcher/profile.json) · [Public benchmark](benchmark.md)
+**Release v1.0.2 uses the internal v0.5.5 policy.** [Selection criteria](validation.md#选型依据) · [Current settings](../launcher/profile.json) · [Public benchmark](benchmark.md)
 
 ## Verification and licensing
 

@@ -1,6 +1,7 @@
 """Offline checks for Coder393 Vulkan + DFlash2 for Intel Arc B390."""
 
 from contextlib import redirect_stderr, redirect_stdout
+import errno
 import hashlib
 import io
 import json
@@ -48,6 +49,20 @@ class ProfileTests(unittest.TestCase):
         digest = hashlib.sha256(json.dumps(frozen, sort_keys=True).encode()).hexdigest()
         self.assertEqual(digest, "5aca6b4891c1a3404ed49e48a59ec463792244f19d0a955fc9fed551361dcd7e")
 
+    def test_spellbreak_uses_the_shared_draft_and_only_its_own_overrides(self):
+        with patch.dict(os.environ, {"CODER_B390_LINE_EOM": "0"}):
+            base, env = run.command()
+            cmd, merged = run.command(spellbreak=True)
+        self.assertNotIn("--alias", base)
+        self.assertNotIn("--override-kv", base)
+        self.assertNotIn("CODER_B390_LINE_EOM", env)
+        self.assertEqual(merged, {**env, "CODER_B390_LINE_EOM": "1"})
+        base[base.index("-m") + 1] = str(run.ROOT / "models" / "spellbreak.gguf")
+        self.assertEqual(cmd, base + [
+            "--override-kv", "general.name=str:Muse-Glimmer-1.5-30B-Coder393-EfficientThink",
+            "--alias", "Coder393-Spellbreak",
+        ])
+
     def test_custom_paths_port_context_and_cache(self):
         folder = Path("demo build").resolve()
         for size in run.CONTEXTS:
@@ -83,6 +98,63 @@ class ProfileTests(unittest.TestCase):
 
 
 class CommandLineTests(unittest.TestCase):
+    def test_spellbreak_preview_and_custom_model(self):
+        self.assertIsNone(run.parser().parse_args([]).model)
+        custom = Path("my weights") / "merged.gguf"
+        for args, selected in [([], run.SPELLBREAK), (["--model", str(custom)], custom.resolve())]:
+            out = io.StringIO()
+            with self.subTest(args=args), patch.object(run, "run_service") as start, \
+                    patch.object(run, "validate_files") as check, redirect_stdout(out):
+                self.assertEqual(run.main(["--spellbreak", "--dry-run", *args]), 0)
+                check.assert_not_called()
+                start.assert_not_called()
+                self.assertIn(str(selected), out.getvalue())
+                self.assertIn("--alias Coder393-Spellbreak", out.getvalue())
+                self.assertIn('"CODER_B390_LINE_EOM": "1"', out.getvalue())
+
+    def test_spellbreak_size_check_for_check_and_live_commands(self):
+        cmd, _ = run.command(spellbreak=True, model="custom.gguf")
+        with patch.object(Path, "is_file", return_value=True), \
+                patch.object(Path, "open", side_effect=lambda *args: io.BytesIO(b"GGUF"+run._SPELLBREAK_FIELD)), \
+                patch.object(Path, "stat") as stat:
+            for full in (False, True):
+                with self.subTest(full=full):
+                    stat.return_value.st_size = 4
+                    with self.assertRaisesRegex(ValueError, "Spellbreak Q3"):
+                        run.validate_files(cmd, full=full)
+                    stat.return_value.st_size = 13813944800
+                    run.validate_files(cmd, full=full)
+
+    def test_same_size_original_cannot_silently_use_the_merge_profile(self):
+        cmd, _ = run.command(spellbreak=True)
+        with patch.object(Path, "is_file", return_value=True), patch.object(Path, "stat") as st:
+            st.return_value.st_size = run.SPELLBREAK_SIZE
+            with patch.object(Path, "open", side_effect=lambda *args: io.BytesIO(b"GGUF\x03\0\0\0")):
+                with self.assertRaisesRegex(ValueError, "Spellbreak Q3 metadata"):
+                    run.validate_files(cmd)
+            original, _ = run.command()
+            with patch.object(Path, "open", side_effect=lambda *args: io.BytesIO(b"GGUF"+run._SPELLBREAK_FIELD)):
+                with self.assertRaisesRegex(ValueError, "--spellbreak"):
+                    run.validate_files(original)
+
+    def test_occupied_port_is_actionable_and_other_bind_errors_propagate(self):
+        cmd, env = run.command(port=8123)
+        with patch.object(sys, "platform", "win32"), patch.object(run.socket, "socket") as sock, \
+                patch.object(run, "monitor") as monitor:
+            bind = sock.return_value.__enter__.return_value.bind
+            win_error = OSError("WinSock")
+            win_error.winerror = 10048
+            for error in (win_error, OSError(errno.EADDRINUSE, "busy")):
+                bind.side_effect = error
+                with self.assertRaisesRegex(OSError, r"Port 8123 is already in use.*Ctrl\+C"):
+                    run.run_service(cmd, env)
+            denied = PermissionError(errno.EACCES, "denied")
+            bind.side_effect = denied
+            with self.assertRaises(PermissionError) as caught:
+                run.run_service(cmd, env)
+            self.assertIs(caught.exception, denied)
+            monitor.assert_not_called()
+
     def test_preview_never_starts_server_or_dumps_parent_environment(self):
         out = io.StringIO()
         with patch.dict(os.environ, {"EXAMPLE_VARIABLE": "private-test-value"}), \

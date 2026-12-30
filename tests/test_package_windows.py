@@ -2,10 +2,14 @@
 from contextlib import redirect_stdout
 from hashlib import sha256
 from io import StringIO
+import os
 from pathlib import Path
+import shutil
+import subprocess
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
+import venv
 from zipfile import ZipFile
 
 from scripts import package_windows as pack
@@ -66,6 +70,14 @@ class WindowsPackageTests(unittest.TestCase):
                      "models/README.txt", "licenses/third-party/notice.txt"}
             names.update("runtime/" + name for name in pack.BINARIES)
             self.assertCountEqual(archive.namelist(), [folder + n for n in names | {"SHA256SUMS.txt"}])
+            for name in ("start.cmd", "start-spellbreak.cmd", "download-models.cmd", "download-spellbreak.cmd"):
+                script = archive.read(folder + name)
+                self.assertIn(b"\r\n", script)
+                self.assertNotIn(b"\n", script.replace(b"\r\n", b""))
+                self.assertIn(b'"%~dp0python\\python.exe"', script)
+            note = archive.read(folder + "models/README.txt")
+            for model in ("target", "spellbreak", "draft"):
+                self.assertIn((model + ".gguf").encode(), note)
             manifest = "".join(f"{sha256(archive.read(folder + n)).hexdigest()}  {n}\n"
                                for n in sorted(names))
             self.assertEqual(archive.read(folder + "SHA256SUMS.txt"), manifest.encode())
@@ -81,3 +93,53 @@ class WindowsPackageTests(unittest.TestCase):
                     self.make_package(out)
                 self.assertEqual(list(out.iterdir()), [saved])
                 self.assertEqual(saved.read_bytes(), b"original")
+
+
+@unittest.skipUnless(os.name == "nt", "Requires Windows cmd.exe")
+class ShortcutTests(unittest.TestCase):
+    def setUp(self):
+        workspace = TemporaryDirectory()
+        self.addCleanup(workspace.cleanup)
+        self.app = Path(workspace.name) / "模型 测试 & !"
+        self.windows = pack.ROOT / "packaging" / "windows"
+        # Exercise the real batch files with a local interpreter. No network or server is required.
+        venv.EnvBuilder(with_pip=False).create(self.app)
+        (self.app / "python").mkdir()
+        shutil.copyfile(self.app / "Scripts/python.exe", self.app / "python/python.exe")
+        for name in ("VERSION", "launcher/run.py", "launcher/profile.json", "launcher/ram_guard.py",
+                     "launcher/__init__.py"):
+            (self.app / name).parent.mkdir(exist_ok=True)
+            shutil.copyfile(pack.ROOT / name, self.app / name)
+        shutil.copyfile(self.windows / "portable.py", self.app / "launcher/portable.py")
+
+    def invoke(self, base, script, *args):
+        shutil.copyfile(base / script, self.app / script)
+        env = dict(os.environ, PATH=str(self.app / "Scripts") + os.pathsep + os.environ["PATH"])
+        return subprocess.run([os.environ["COMSPEC"], "/d", "/c", script, *args], cwd=self.app, env=env,
+                              stdin=subprocess.DEVNULL, capture_output=True, timeout=15,
+                              encoding="utf-8", errors="replace")
+
+    def test_launch_shortcuts(self):
+        for base in (pack.ROOT, self.windows):
+            for script, model in (("start.cmd", "target.gguf"), ("start-spellbreak.cmd", "spellbreak.gguf")):
+                with self.subTest(base=base, script=script):
+                    result = self.invoke(base, script, "--dry-run")
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertIn(str(self.app / "models" / model), result.stdout)
+                    self.assertIn(str(self.app / "models/draft.gguf"), result.stdout)
+                    self.assertEqual(self.invoke(base, script, "--check").returncode, 1)
+                    self.assertEqual(self.invoke(base, script, "--bad-option").returncode, 2)
+            result = self.invoke(base, "start-spellbreak.cmd", "--model", "合并 模型.gguf", "--dry-run")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn(str(self.app / "合并 模型.gguf"), result.stdout)
+
+    def test_download_shortcuts_forward_arguments_and_exit_status(self):
+        (self.app / "scripts").mkdir(exist_ok=True)
+        (self.app / "scripts/models.py").write_text(
+            "import sys\nprint('ARGS', *sys.argv[1:])\nsys.exit(37)\n", encoding="utf-8")
+        for script, expected in (("download-models.cmd", "--download"),
+                                 ("download-spellbreak.cmd", "--download --spellbreak")):
+            with self.subTest(script=script):
+                result = self.invoke(self.windows, script, "--draft", "共享 草稿.gguf")
+                self.assertEqual(result.returncode, 37, result.stderr)
+                self.assertEqual(result.stdout.splitlines()[-1], f"ARGS {expected} --draft 共享 草稿.gguf")

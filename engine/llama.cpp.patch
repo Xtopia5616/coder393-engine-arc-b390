@@ -1,8 +1,106 @@
+diff --git a/common/common.h b/common/common.h
+index 92a4d1fd2dc3949c9f7e0742efef72df0f5887f8..ad7293c3b71bab3003d4f1a7a7c7120b653d302f 100644
+--- a/common/common.h
++++ b/common/common.h
+@@ -288,6 +288,8 @@ struct common_params_sampling {
+     std::string                         json_schema;      // schema the output-format grammar was built from, applied through the chat template
+     std::set<llama_token>               preserved_tokens;
+ 
++    // Optional request-local EOM: suppress it only until a one-line reply has content.
++    llama_token b390_line_eom = LLAMA_TOKEN_NULL;
+     std::vector<llama_logit_bias> logit_bias;     // logit biases to apply
+     std::vector<llama_logit_bias> logit_bias_eog; // pre-calculated logit biases for EOG tokens
+ 
 diff --git a/common/sampling.cpp b/common/sampling.cpp
-index 078bfd984f424573199841633a7fb419ea5d5591..beb3c7c3897436c93a2b8b5b84b9ee1a5cb47870 100644
+index 078bfd984f424573199841633a7fb419ea5d5591..2e75f5640075793254a2d23c7f7534e9e86bb999 100644
 --- a/common/sampling.cpp
 +++ b/common/sampling.cpp
-@@ -730,12 +730,11 @@ std::vector<llama_token> common_sampler_sample_and_accept_n(struct common_sample
+@@ -124,8 +124,11 @@ struct common_sampler {
+ 
+     // for rejection sampling; independent of the draft, or the target distribution is not preserved
+     std::mt19937 rng;
++    const llama_vocab * line_vocab = nullptr;
++    bool line_started = false;
+ 
+     void reset() {
++        line_started = false;
+         prev.clear();
+ 
+         llama_sampler_reset(chain);
+@@ -162,6 +165,17 @@ struct common_sampler {
+             }
+         }
+ 
++        // Use a private copy of the candidates. Never modify shared model logits.
++        const auto eom = params.b390_line_eom;
++        if (eom != LLAMA_TOKEN_NULL && !line_started) {
++            if (size_t(eom) < cur.size() && cur[eom].id == eom) {
++                cur[eom].logit = -INFINITY;
++            } else {
++                for (auto & candidate : cur) {
++                    if (candidate.id == eom) candidate.logit = -INFINITY;
++                }
++            }
++        }
+         cur_p = { cur.data(), cur.size(), -1, false };
+     }
+ 
+@@ -337,6 +351,12 @@ struct common_sampler * common_sampler_init(
+     // logit bias: user biases + model suppress tokens (-INFINITY)
+     {
+         std::vector<llama_logit_bias> merged = params.logit_bias;
++        // The implicit opening bias is enforced in set_logits instead. Keep
++        // model suppressions below and never remove a caller-supplied bias.
++        if (params.b390_line_eom != LLAMA_TOKEN_NULL && merged.size() == 1 &&
++            merged.front().token == params.b390_line_eom && merged.front().bias == -INFINITY) {
++            merged.clear();
++        }
+ 
+         int32_t n_suppress = 0;
+         const llama_token * suppress = llama_vocab_get_suppress_tokens(vocab, &n_suppress);
+@@ -449,6 +469,8 @@ struct common_sampler * common_sampler_init(
+         /* .cur_p   = */ {},
+         // mix it, the chain and the draft are seeded from this one too
+         /* .rng     = */ std::mt19937(llama_sampler_get_seed(chain) ^ 0x9e3779b9u),
++        /* .line_vocab   = */ vocab,
++        /* .line_started = */ false,
+     };
+ 
+     return result;
+@@ -512,6 +534,12 @@ void common_sampler_accept(struct common_sampler * gsmpl, llama_token token, boo
+ 
+     llama_sampler_accept(gsmpl->chain, token);
+ 
++    // Track target acceptance, including each verified position inside a draft.
++    // Prompt tokens, hidden controls and leading spaces do not open the gate.
++    if (is_generated && gsmpl->params.b390_line_eom != LLAMA_TOKEN_NULL && !gsmpl->line_started) {
++        const auto piece = common_token_to_piece(gsmpl->line_vocab, token, false);
++        gsmpl->line_started = piece.find_first_not_of(" \t\r\n\v\f") != std::string::npos;
++    }
+     gsmpl->prev.push_back(token);
+ }
+ 
+@@ -533,6 +561,8 @@ struct common_sampler * common_sampler_clone(common_sampler * gsmpl) {
+         /* .cur     = */ gsmpl->cur,
+         /* .cur_p   = */ gsmpl->cur_p,
+         /* .rng     = */ gsmpl->rng,
++        /* .line_vocab   = */ gsmpl->line_vocab,
++        /* .line_started = */ gsmpl->line_started,
+     };
+ }
+ 
+@@ -553,7 +583,9 @@ void common_sampler_copy(const common_sampler * src, common_sampler * dst) {
+     dst->cur        = src->cur;
+     dst->cur_p      = src->cur_p;
+     dst->cur_p.data = src->cur_p.data ? dst->cur.data() : nullptr; // re-point to dst's buffer
+-    dst->rng        = src->rng;
++    dst->rng          = src->rng;
++    dst->line_vocab   = src->line_vocab;
++    dst->line_started = src->line_started;
+     dst->t_total_us = src->t_total_us;
+ }
+ 
+@@ -730,12 +762,11 @@ std::vector<llama_token> common_sampler_sample_and_accept_n(struct common_sample
  }
  
  static float prob_of(const llama_token_data * data, size_t n, llama_token id) {
@@ -18,7 +116,7 @@ index 078bfd984f424573199841633a7fb419ea5d5591..beb3c7c3897436c93a2b8b5b84b9ee1a
  }
  
  // Accept a drafted token with probability min(1, p/q), else draw from norm(max(0, p - q)).
-@@ -803,6 +802,7 @@ std::vector<llama_token> common_sampler_sample_and_accept_n_rejection(struct com
+@@ -803,6 +834,7 @@ std::vector<llama_token> common_sampler_sample_and_accept_n_rejection(struct com
          if (q_x > 0.0f && (p_x >= q_x || uni(gsmpl->rng) < p_x / q_x)) {
              common_sampler_accept(gsmpl, draft[i], true);
              result.push_back(draft[i]);
@@ -2214,7 +2312,7 @@ index 4baf91aa91f8334b1ca630b38059d72cc47b6f59..d8e3937bb7a230dbda2178f3308a8ed3
      server-realtime.cpp
      server-realtime.h
 diff --git a/tools/server/server-context.cpp b/tools/server/server-context.cpp
-index f554d7ff6b0506dbdf8441bfd92dea9334fec950..18b6ee4fef43bd4a0981f729a55e544759fb9b8f 100644
+index f554d7ff6b0506dbdf8441bfd92dea9334fec950..67989216f9dbdf491d2608b3d8e0cdbd7f470020 100644
 --- a/tools/server/server-context.cpp
 +++ b/tools/server/server-context.cpp
 @@ -1,4 +1,7 @@
@@ -2360,7 +2458,34 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..18b6ee4fef43bd4a0981f729a55e5447
          // the copy shares the KV cells between 2 slots, and shifting a shared cell would move it for both
          {
              // a part of a sequence can be copied only if all of its cells are kept
-@@ -3924,7 +4026,21 @@ private:
+@@ -2398,6 +2500,8 @@ private:
+         // remember which tokens were sampled - used for repetition penalties during sampling
+         const std::string token_str = result.text_to_send;
+         slot.sampled = result.tok;
++        const llama_token line_eom = slot.task->params.sampling.b390_line_eom;
++        const bool ends_line = line_eom != LLAMA_TOKEN_NULL && result.tok == line_eom;
+ 
+         slot.generated.append(token_str, result.tok);
+         if (slot.task->params.return_tokens) {
+@@ -2419,7 +2523,7 @@ private:
+             if (stop_pos != std::string::npos) {
+                 slot.generated.truncate(pos + stop_pos);
+                 pos = std::min(slot.n_sent_text, slot.generated.text.size());
+-            } else if (slot.has_next_token && !llama_vocab_is_eog(vocab, result.tok) ) {
++            } else if (slot.has_next_token && !ends_line && !llama_vocab_is_eog(vocab, result.tok)) {
+                 stop_pos = slot.find_stopping_strings(str_test, token_str.size(), false);
+                 send_text = stop_pos == std::string::npos;
+             }
+@@ -2515,7 +2619,7 @@ private:
+             }
+         }
+ 
+-        if (llama_vocab_is_eog(vocab, result.tok)) {
++        if (ends_line || llama_vocab_is_eog(vocab, result.tok)) {
+             slot.stop           = STOP_TYPE_EOS;
+             slot.has_next_token = false;
+ 
+@@ -3924,7 +4028,21 @@ private:
          int32_t off_next = 0;
          int32_t n_batch = llama_n_batch(ctx_tgt);
          for (int32_t off = 0; off < batch.size(); off = off_next) {
@@ -2383,7 +2508,7 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..18b6ee4fef43bd4a0981f729a55e5447
              try {
                  scoped_timer t(t_decode, n_decode);
                  // TODO @ngxson : maybe handle n_batch == 1 here instead of inside decode()
-@@ -4173,7 +4289,55 @@ private:
+@@ -4173,7 +4291,55 @@ private:
                  const bool use_ckpt_tgt = ctx_tgt_seq_rm_type == COMMON_CONTEXT_SEQ_RM_TYPE_FULL;
                  const bool use_ckpt_dft = ctx_dft_seq_rm_type == COMMON_CONTEXT_SEQ_RM_TYPE_FULL;
  
@@ -2440,7 +2565,7 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..18b6ee4fef43bd4a0981f729a55e5447
  
                  if (n_draft_max > 0) {
                      GGML_ASSERT(slot.can_speculate());
-@@ -4212,6 +4376,8 @@ private:
+@@ -4212,6 +4378,8 @@ private:
                              /* .result_q = */ spec_reject ? &slot.spec_draft_q : nullptr,
                              /* .temp     = */ slot.task->params.sampling.temp,
                              /* .seed     = */ slot.task->params.sampling.seed,
@@ -2449,7 +2574,7 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..18b6ee4fef43bd4a0981f729a55e5447
                          };
  
                          drafting.push_back(&slot);
-@@ -4222,8 +4388,28 @@ private:
+@@ -4222,8 +4390,28 @@ private:
  
          // generate the actual drafts (if any)
          if (!drafting.empty()) {
@@ -2479,7 +2604,7 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..18b6ee4fef43bd4a0981f729a55e5447
              });
          }
  
-@@ -4231,6 +4417,8 @@ private:
+@@ -4231,6 +4419,8 @@ private:
          iterate(drafting, [&](server_slot & slot) {
              auto & draft = slot.spec_draft;
              auto & ckpt  = slot.spec_ckpt;
@@ -2488,7 +2613,7 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..18b6ee4fef43bd4a0981f729a55e5447
  
              slot.stats.n_draft_tokens += draft.size();
  
-@@ -4277,6 +4465,9 @@ private:
+@@ -4277,6 +4467,9 @@ private:
  
          // update the batch with the sampled/drafted tokens
          iterate(generating, [&](server_slot & slot) {
@@ -2498,7 +2623,7 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..18b6ee4fef43bd4a0981f729a55e5447
              slot.handle_last_sampled_token(batch);
          });
  
-@@ -4708,6 +4899,17 @@ private:
+@@ -4708,6 +4901,17 @@ private:
                      }
  
                      bool do_checkpoint = params_base.n_ctx_checkpoints > 0;
@@ -2516,7 +2641,7 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..18b6ee4fef43bd4a0981f729a55e5447
  
                      // make checkpoints only for completion tasks
                      do_checkpoint = do_checkpoint && slot.task->type == SERVER_TASK_TYPE_COMPLETION;
-@@ -4777,6 +4979,25 @@ private:
+@@ -4777,6 +4981,25 @@ private:
  
                      const auto & spans = slot.task->params.message_spans;
                      const auto last_user_pos = spans.last_user_message_pos();
@@ -2542,7 +2667,7 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..18b6ee4fef43bd4a0981f729a55e5447
  
                      const int32_t n_decision_first = slot.task->type == SERVER_TASK_TYPE_DECISION ? slot.task->decision.pos_first() : -1;
  
-@@ -4823,7 +5044,7 @@ private:
+@@ -4823,7 +5046,7 @@ private:
                          slot.prompt.tokens.push_back(cur_tok);
  
                          // break at the last user message, or at user messages at least min step past the last checkpoint
@@ -2551,7 +2676,7 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..18b6ee4fef43bd4a0981f729a55e5447
                              const auto pos = slot.prompt.n_tokens();
                              const auto & checkpoints = slot.prompt.checkpoints;
  
-@@ -4837,7 +5058,7 @@ private:
+@@ -4837,7 +5060,7 @@ private:
                          //  - 4 + n_ubatch
                          //  - 4
                          // ref: https://github.com/ggml-org/llama.cpp/pull/20288
@@ -2560,7 +2685,7 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..18b6ee4fef43bd4a0981f729a55e5447
                              static const int checkpoint_offsets[] = {4 + n_ubatch, 4};
  
                              bool should_break = false;
-@@ -5086,12 +5307,37 @@ private:
+@@ -5086,12 +5309,37 @@ private:
              has_output |= batch.tokens[i].output;
          }
  
@@ -2599,7 +2724,7 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..18b6ee4fef43bd4a0981f729a55e5447
                  llama_synchronize(ctx_tgt);
              }
          });
-@@ -5161,10 +5407,25 @@ private:
+@@ -5161,10 +5409,25 @@ private:
              metrics_post_decode(off, batch.view.size(), has_output);
          }
  
@@ -2626,7 +2751,7 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..18b6ee4fef43bd4a0981f729a55e5447
              bool ok = true;
              queue_tasks.yield_to_queue([&]() {
                  ok = common_speculative_process(spec.get(), batch.view);
-@@ -5178,6 +5439,12 @@ private:
+@@ -5178,6 +5441,12 @@ private:
              }
          }
  
@@ -2639,7 +2764,7 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..18b6ee4fef43bd4a0981f729a55e5447
          // handle `n_cmpl > 1` tasks - when the main prompt is processed, activate all child tasks too
          for (auto & slot : slots) {
              if (slot.state == SLOT_STATE_DONE_PROMPT && slot.task->is_parent()) {
-@@ -5314,7 +5581,9 @@ private:
+@@ -5314,7 +5583,9 @@ private:
                  populate_token_probs(slot, result, slot.task->params.post_sampling_probs, params_base.special, tok_idx);
              }
  
@@ -2650,7 +2775,7 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..18b6ee4fef43bd4a0981f729a55e5447
                  // release slot because of stop condition
                  slot.print_timings();
                  send_final_response(slot);
-@@ -5343,9 +5612,24 @@ private:
+@@ -5343,9 +5614,24 @@ private:
  
              // verify and try to accept the draft
              {
@@ -2677,7 +2802,7 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..18b6ee4fef43bd4a0981f729a55e5447
                  GGML_ASSERT(slot.spec_draft_q.empty() || (slot.spec_draft_q.size() == slot.spec_draft.size()));
                  const auto & synth_probs = common_speculative_get_synth_probs(spec.get());
  
-@@ -5368,12 +5652,9 @@ private:
+@@ -5368,12 +5654,9 @@ private:
  
                  GGML_ASSERT(accepted.size() >= 1);
  
@@ -2692,7 +2817,7 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..18b6ee4fef43bd4a0981f729a55e5447
  
                  // check for partial draft acceptance
                  if (n_rollback > 0) {
-@@ -5409,6 +5690,11 @@ private:
+@@ -5409,6 +5692,11 @@ private:
                      SLT_INF(slot, "accepted %2zu/%2zu draft tokens\n", accepted.size() - 1, n_draft);
                  }
  
@@ -2704,7 +2829,7 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..18b6ee4fef43bd4a0981f729a55e5447
                  common_speculative_accept(spec.get(), slot.id, accepted.size() - 1);
  
                  slot.spec_draft = std::move(accepted);
-@@ -5460,6 +5746,28 @@ private:
+@@ -5460,6 +5748,28 @@ private:
                  slot.stats.n_gen += 1;
  
                  if (!process_token(result, slot)) {
@@ -2733,7 +2858,7 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..18b6ee4fef43bd4a0981f729a55e5447
                      slot.print_timings();
                      send_final_response(slot);
                      slot.release();
-@@ -5468,6 +5776,7 @@ private:
+@@ -5468,6 +5778,7 @@ private:
                  }
              }
  
@@ -2741,7 +2866,7 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..18b6ee4fef43bd4a0981f729a55e5447
              slot.print_timings_tg();
  
              SLT_DBG(slot, "accepted %d/%d draft tokens, new n_tokens = %d\n", (int) n_accepted, (int) n_draft, slot.prompt.n_tokens());
-@@ -5814,6 +6123,39 @@ std::unique_ptr<server_res_generator> server_routes::handle_completions_impl(
+@@ -5814,6 +6125,46 @@ std::unique_ptr<server_res_generator> server_routes::handle_completions_impl(
              task.params.oaicompat_cmpl_id = completion_id;
              task.params.oaicompat_model   = meta->model_name;
  
@@ -2773,6 +2898,13 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..18b6ee4fef43bd4a0981f729a55e5447
 +                };
 +                const llama_token end_message = marker(eom);
 +                if (end_message != LLAMA_TOKEN_NULL && marker(start) != LLAMA_TOKEN_NULL) {
++                    // Opt in only for the local paired model. Do not make EOM a
++                    // global EOS: chat, tools and explicit sampler settings stay unchanged.
++                    const char * line_mode = std::getenv("CODER_B390_LINE_EOM");
++                    if (line_mode && std::string(line_mode) == "1" &&
++                            common_token_to_piece(ctx_server.vocab, end_message, false).empty()) {
++                        sampling.b390_line_eom = end_message;
++                    }
 +                    sampling.logit_bias.push_back({end_message, -INFINITY});
 +                    stops.push_back(start);
 +                }

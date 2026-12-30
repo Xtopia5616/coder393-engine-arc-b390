@@ -1,11 +1,13 @@
 """Coder393 Vulkan + DFlash2 for Intel Arc B390."""
 
 import argparse
+import errno
 import json
 import os
 from pathlib import Path
 import signal
 import socket
+import struct
 import subprocess
 import sys
 import time
@@ -20,6 +22,14 @@ ROOT = Path(__file__).resolve().parents[1]
 NAME = "Coder393 Vulkan + DFlash2 for Intel Arc B390"
 SERVER = ROOT / "runtime" / "llama-server.exe"
 MODEL = ROOT / "models" / "target.gguf"
+SPELLBREAK = ROOT / "models" / "spellbreak.gguf"
+SPELLBREAK_SIZE = 13813944800
+# Both Q3 targets have the same byte size. Identify the pinned merge by its
+# GGUF string field before overriding its name. Full SHA checks live in models.py.
+_SPELLBREAK_NAME = b"Coder393_Sb05_Bf16"
+_SPELLBREAK_FIELD = (struct.pack("<Q", len(b"general.name")) + b"general.name"
+                     + struct.pack("<IQ", 8, len(_SPELLBREAK_NAME)) + _SPELLBREAK_NAME)
+SPELLBREAK_ALIAS = "Coder393-Spellbreak"
 DRAFT = ROOT / "models" / "draft.gguf"
 HOST = "127.0.0.1"
 PORT = 8093
@@ -33,14 +43,16 @@ def version() -> str:
     return (ROOT / "VERSION").read_text(encoding="utf-8").strip()
 
 
-def command(port=PORT, *, context=CONTEXTS[-1], server=SERVER, model=MODEL, draft=DRAFT,
-            disk_cache=None, trace=False):
+def command(port=PORT, *, context=CONTEXTS[-1], server=SERVER, model=None, draft=DRAFT,
+            disk_cache=None, trace=False, spellbreak=False):
     """Build an argument vector and child environment without starting a process."""
     if not 1 <= port <= 65535:
         raise ValueError("Port must be between 1 and 65535")
     if context not in CONTEXTS:
         raise ValueError(f"Context must be one of {CONTEXTS}")
 
+    if model is None:
+        model = SPELLBREAK if spellbreak else MODEL
     server = Path(server).expanduser().resolve()
     model = Path(model).expanduser().resolve()
     draft = Path(draft).expanduser().resolve()
@@ -68,6 +80,12 @@ def command(port=PORT, *, context=CONTEXTS[-1], server=SERVER, model=MODEL, draf
            if not k.upper().startswith((*PROFILE_PREFIXES, "LLAMA_ARG_"))}
     env.update(profile)
     env["CODER_VK_CACHE_PATH"] = str(server.with_name("vk_pipeline_cache.bin"))
+    if spellbreak:
+        # The merge retains the original tokenizer and output tensor. Match the
+        # CJK draft-head name check in memory and expose the real preset via API.
+        cmd += ["--override-kv", "general.name=str:Muse-Glimmer-1.5-30B-Coder393-EfficientThink",
+                "--alias", SPELLBREAK_ALIAS]
+        env["CODER_B390_LINE_EOM"] = "1"
     if trace:
         env["CODER_V3_TRACE"] = "1"
     return cmd, env
@@ -82,8 +100,18 @@ def validate_files(cmd, *, full=False):
             raise FileNotFoundError(f"Missing file: {path}")
     for path in models:
         with path.open("rb") as f:
-            if f.read(4) != b"GGUF":
+            prefix = f.read(4096)
+            if path == models[0]:
+                is_merge = _SPELLBREAK_FIELD in prefix
+            if not prefix.startswith(b"GGUF"):
                 raise ValueError(f"Invalid GGUF header: {path}")
+    if "--alias" in cmd and cmd[cmd.index("--alias") + 1] == SPELLBREAK_ALIAS:
+        if models[0].stat().st_size != SPELLBREAK_SIZE:
+            raise ValueError(f"Expected the {SPELLBREAK_SIZE:,}-byte Spellbreak Q3 GGUF: {models[0]}")
+        if not is_merge:
+            raise ValueError("Expected Spellbreak Q3 metadata. Use the original launcher for nerkyor's GGUF.")
+    elif is_merge:
+        raise ValueError("This is the Spellbreak GGUF. Use start-spellbreak.cmd or pass --spellbreak.")
 
 
 def wait_for_server(proc, sample):
@@ -112,8 +140,14 @@ def wait_for_server(proc, sample):
 def run_service(cmd, env):
     if sys.platform != "win32":
         raise OSError("The live launcher requires Windows")
+    port = int(cmd[cmd.index("--port") + 1])
     with socket.socket() as sock:
-        sock.bind((HOST, int(cmd[cmd.index("--port") + 1])))
+        try:
+            sock.bind((HOST, port))
+        except OSError as exc:
+            if exc.errno == errno.EADDRINUSE or getattr(exc, "winerror", None) == 10048:
+                raise OSError(f"Port {port} is already in use. Stop the existing server with Ctrl+C first.") from exc
+            raise
     with monitor() as sample:
         sample()
         if "--cache-disk" in cmd:
@@ -130,7 +164,10 @@ def run_service(cmd, env):
 def parser():
     ap = argparse.ArgumentParser(description=NAME, allow_abbrev=False)
     ap.add_argument("--version", action="version", version=f"{NAME} {version()}")
-    ap.add_argument("--model", type=Path, default=MODEL, help="target GGUF (default models/target.gguf)")
+    ap.add_argument("--spellbreak", action="store_true",
+                    help="use the premerged Spellbreak Q3 profile with the same DFlash2 draft")
+    ap.add_argument("--model", type=Path,
+                    help="target GGUF (default models/target.gguf or models/spellbreak.gguf with --spellbreak)")
     ap.add_argument("--draft", type=Path, default=DRAFT, help="DFlash2 GGUF (default models/draft.gguf)")
     ap.add_argument("--server", type=Path, default=SERVER, help="patched runtime/llama-server.exe")
     ap.add_argument("--port", type=int, default=PORT, help=f"loopback port (default {PORT})")
@@ -151,7 +188,9 @@ def main(argv=None):
     check = args.pop("check")
     try:
         cmd, env = command(**args)
-        print(f"{NAME} {version()} | {HOST}:{args['port']} | ctx={args['context']} "
+        preset = " | Spellbreak Q3" if args["spellbreak"] else (
+            " | Original Q3" if args["model"] is None else f" | {args['model'].name}")
+        print(f"{NAME} {version()}{preset} | {HOST}:{args['port']} | ctx={args['context']} "
               f"| cache={'disk' if args['disk_cache'] else 'RAM'} | RAM floor {STOP_MIB} MiB", flush=True)
         if preview:
             print(subprocess.list2cmdline(cmd))
@@ -160,7 +199,15 @@ def main(argv=None):
         validate_files(cmd, full=check)
         if check:
             print("Server, eight runtime DLLs and both GGUF headers found.")
-            print("Run scripts/models.py for SHA-256 verification. This check does not test GPU dispatch.")
+            verify = ["python/python.exe" if (ROOT / "python/python.exe").is_file() else "python", "-B", "scripts/models.py"]
+            if args["spellbreak"]:
+                verify.append("--spellbreak")
+            if args["model"] is not None:
+                verify += ["--model", str(args["model"])]
+            if args["draft"] != DRAFT:
+                verify += ["--draft", str(args["draft"])]
+            print(f"Run {subprocess.list2cmdline(verify)} for SHA-256 verification. "
+                  "This check does not test GPU dispatch.")
             return 0
         return run_service(cmd, env)
     except MemoryError as exc:

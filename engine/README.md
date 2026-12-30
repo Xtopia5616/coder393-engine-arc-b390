@@ -2,7 +2,7 @@
 
 部署时可直接使用 [Windows x64 免编译包](../docs/windows.md)。下面的构建步骤适用于开发和自行编译。
 
-**这套引擎与 [Coder393 Q3_LynnStyle 主模型和 DFlash2 FFN Q2_K 草稿模型](../docs/models.md)配套使用。** 主模型验证草稿模型提出的候选。启动时，引擎会检查 GPU、两份模型的架构和推理参数。日志出现 `b390-profile match=1 auto=1` 表示 B390 自动策略已启用。权重版本请另用 `python -X utf8 -B scripts/models.py` 核对。
+**这套引擎与 [Coder393 Q3_LynnStyle 主模型和 DFlash2 FFN Q2_K 草稿模型](../docs/models.md)配套使用。** 原版和 Spellbreak 合并版共用一份草稿。启动时，引擎会检查 GPU、两份模型的架构和推理参数。日志出现 `b390-profile match=1 auto=1` 表示 B390 自动策略已启用。校验原版权重请运行 `python -X utf8 -B scripts/models.py`，合并版追加 `--spellbreak`。
 
 这里提供 Windows x64 的 C++、GLSL 源码与构建脚本。公开版沿用本地封板的推理策略。文档用 `v0.x` 标识内部实验。源码和日志保留原有标识，例如 `v33` 对应 v0.3.3，`v55` 对应 v0.5.5。项目版本见 [VERSION](../VERSION)。
 
@@ -32,17 +32,19 @@ pwsh -NoProfile -File .\engine\build.ps1 -Jobs 4
 
 ## 从旧版本升级
 
-也可[下载 v1.0.1 免编译包](../docs/windows.md)，解压到新目录后用 `--model` 和 `--draft` 复用原有权重，无需本地编译。
+也可[下载 v1.0.2 免编译包](../docs/windows.md)，解压到新目录后用 `--model` 和 `--draft` 复用原有权重，无需本地编译。
 
-v1.0.1 的单行补全修复位于服务端 C++ 补丁中。只替换启动脚本或查看 `--version` 不能确认运行库已升级。已有 v1.0.0 构建时，先退出服务，使用一个新工作目录。下面的命令把新运行库放在独立目录，保留原有的 `runtime` 以便回退。
+v1.0.2 的 [Spellbreak 单行补全修复](../docs/usage.md#单行补全)需要新版采样器和服务端补丁。只替换启动脚本或查看 `--version` 不能确认运行库已升级。请先退出服务，使用一个新工作目录。下面的命令把新运行库放在独立目录，保留原有的 `runtime` 以便回退。
 
 ```powershell
-pwsh -NoProfile -File .\engine\build.ps1 -WorkDir .\build\v101 -RuntimeDir .\runtime\v101
-.\start.cmd --server .\runtime\v101\llama-server.exe --check
-.\start.cmd --server .\runtime\v101\llama-server.exe
+pwsh -NoProfile -File .\engine\build.ps1 -WorkDir .\build\v102 -RuntimeDir .\runtime\v102
+.\start.cmd --server .\runtime\v102\llama-server.exe --check
+.\start.cmd --server .\runtime\v102\llama-server.exe
 ```
 
-另开一个窗口执行 `python -X utf8 -B scripts/check_lines.py` 验证生效。后续启动仍需指定同一 `--server`，实测脚本也接受此参数。需要将新版安装到默认位置时，先备份旧运行库，再用上述构建命令去掉 `-RuntimeDir .\runtime\v101`。如需完整回退，使用 [v1.0.0 源码](https://github.com/Xtopia5616/coder393-on-intel-arc-b390/releases/tag/v1.0.0) 与其配套运行库。不要混用 DLL。
+上面两条 `start.cmd` 命令默认使用原版。使用合并版时，两条命令均追加 `--spellbreak`。服务就绪后另开窗口执行 `python -X utf8 -B scripts/check_lines.py` 检查单行补全。
+
+后续启动仍需指定同一 `--server`，实测脚本也接受此参数。若要安装到默认位置，先备份旧运行库，在上述构建命令中去掉 `-RuntimeDir .\runtime\v102`。回退到 [v1.0.1](https://github.com/Xtopia5616/coder393-on-intel-arc-b390/releases/tag/v1.0.1) 或 [v1.0.0](https://github.com/Xtopia5616/coder393-on-intel-arc-b390/releases/tag/v1.0.0) 时，请使用同版源码和整套运行库，避免混用 DLL。
 
 ## 复用已有依赖
 

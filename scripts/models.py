@@ -10,6 +10,10 @@ import urllib.request
 
 
 ROOT = Path(__file__).resolve().parents[1]
+XTOPIA = (
+    "https://huggingface.co/Xtopia/Muse-Glimmer-1.5-30B-Coder393-EfficientThink-Spellbreak-GGUF/"
+    "resolve/3b50624f52d505d380af200c23b3b8419ad6ce19/"
+)
 FILES = {
     "target": (
         "https://huggingface.co/nerkyor/Muse-Glimmer-1.5-30B-Coder393-EfficientThink/"
@@ -18,10 +22,13 @@ FILES = {
         13813944800,
         "1425c4a8e8d669d87ec4451d8b06bb1598520755a55861068d934ad4b7b5941b",
     ),
+    "spellbreak": (
+        XTOPIA + "Muse-Glimmer-1.5-30B-Coder393-EfficientThink-Spellbreak-Q3_LynnStyle.gguf",
+        13813944800,
+        "7cf54af65ddd287470af3c6f319779345a60074b2ae83c499b033017fedea2e9",
+    ),
     "draft": (
-        "https://huggingface.co/Xtopia/Muse-Glimmer-1.5-30B-Coder393-EfficientThink-Spellbreak-GGUF/"
-        "resolve/3b50624f52d505d380af200c23b3b8419ad6ce19/"
-        "dflash-Muse-Glimmer-1.5-30B-Coder393-Assistant-FFN_Q2_K.gguf",
+        XTOPIA + "dflash-Muse-Glimmer-1.5-30B-Coder393-Assistant-FFN_Q2_K.gguf",
         1096904832,
         "d826beb783958cef557b9f3600337244d072caa9d6557ed545d2f8351a4704c2",
     ),
@@ -71,14 +78,19 @@ def ensure(path, spec, download):
         temp.unlink(missing_ok=True)
 
 
-def main():
-    ap = argparse.ArgumentParser(description=__doc__)
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     ap.add_argument("--download", action="store_true", help="fetch missing models, about 14.9 GB in total")
-    ap.add_argument("--model", type=Path, default=ROOT / "models/target.gguf")
+    ap.add_argument("--spellbreak", action="store_true",
+                    help="select the premerged Spellbreak Q3 with the same DFlash2 draft")
+    ap.add_argument("--model", type=Path,
+                    help="target GGUF (default models/target.gguf or models/spellbreak.gguf with --spellbreak)")
     ap.add_argument("--draft", type=Path, default=ROOT / "models/draft.gguf")
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
+    target = "spellbreak" if args.spellbreak else "target"
+    model = args.model if args.model is not None else ROOT / "models" / f"{target}.gguf"
     try:
-        for key, path in (("target", args.model), ("draft", args.draft)):
+        for key, path in ((target, model), ("draft", args.draft)):
             ensure(path, FILES[key], args.download)
             print(f"Verified {key}: {FILES[key][2]}")
     except (OSError, ValueError) as exc:

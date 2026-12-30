@@ -5,19 +5,27 @@ Coder393 on Intel Arc B390 | Windows x64 | Vulkan + DFlash2
 缺少 MSVCP140、VCRUNTIME140 或 VCOMP140 时，从微软安装最新版并重新启动程序。
 https://aka.ms/vc14/vc_redist.x64.exe
 
-1. 准备模型
-   请先阅读来源与条款。两份 GGUF 共约 14.9 GB，单独下载。
+1. 选择主模型
+   请选择一组，先双击下载脚本，校验成功后再双击对应的启动脚本。
+
+   原版         download-models.cmd      → start.cmd
+   Spellbreak   download-spellbreak.cmd  → start-spellbreak.cmd
+
+   每组约 14.9 GB，下载前请先阅读模型来源与条款。
    https://github.com/Xtopia5616/coder393-on-intel-arc-b390/blob/main/docs/models.md
-   双击 download-models.cmd 自动下载并核对 SHA-256。
-   已有同版权重时，可以放入 models 目录并分别命名为 target.gguf 和 draft.gguf。
-   也可以用下面的路径参数直接复用已有文件，无需复制。
+   两组可以同时保存在 models 目录，共用 draft.gguf，同时保留共约 28.7 GB。
+   原版主模型为 target.gguf，Spellbreak 主模型为 spellbreak.gguf，后者已合并 LoRA。
+   下载脚本只下载缺失的文件并校验 SHA-256。已有同版权重也可直接指定路径。
    .\start.cmd --model "D:\GGUF\target.gguf" --draft "D:\GGUF\draft.gguf"
+   .\start-spellbreak.cmd --model "D:\GGUF\spellbreak.gguf" --draft "D:\GGUF\draft.gguf"
 
 2. 运行和停止
-   双击 start.cmd。默认窗口为 128K，单槽，内存提示缓存，只监听本机。
+   一次只运行一组。若要切换，请先按 Ctrl+C，等待服务退出后再启动另一组。
+   默认窗口为 128K，单槽，内存提示缓存，只监听本机。
    在另一个终端进入解压目录，运行 .\smoke-test.cmd，预期答案为 96。
    客户端的 OpenAI 兼容基址为 http://127.0.0.1:8093/v1
-   用 Ctrl+C 停止。物理内存紧张时可改用 .\start.cmd --context 32768
+   两个启动脚本都支持 --check 检查运行文件和模型头，--dry-run 仅预览启动命令。
+   物理内存紧张时可给启动脚本加 --context 32768。
    可用物理内存低于 256 MiB 时推理服务会停止。
 
 3. 温度
@@ -26,7 +34,10 @@ https://aka.ms/vc14/vc_redist.x64.exe
 
 Windows quick start
    Extract the complete ZIP to a writable NTFS folder. Read the model terms linked above.
-   Run download-models.cmd once, then start.cmd. Run smoke-test.cmd in a second terminal.
+   Original model: run download-models.cmd, then start.cmd.
+   Merged Spellbreak model: run download-spellbreak.cmd, then start-spellbreak.cmd.
+   The presets share draft.gguf. Stop the running server with Ctrl+C before switching.
+   Run smoke-test.cmd in a second terminal to check the active server.
    This package includes the inference runtime and embedded Python. The paired model
    weights, Intel Vulkan driver and Visual C++ v14 x64 Redistributable are separate.
 

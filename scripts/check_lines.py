@@ -1,4 +1,4 @@
-"""Exercise v1.0.1 single-line completion behavior on an already running local B390 server."""
+"""Exercise single-line completion behavior on an already running local B390 server."""
 import argparse
 import json
 from pathlib import Path
@@ -6,13 +6,13 @@ import sys
 from urllib.request import build_opener, ProxyHandler, Request
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from scripts.compare import check, payload_for
-from scripts.workloads import tasks
+from scripts.compare import check, measure, payload_for
+from scripts.workloads import correct, tasks
 
 MARKER = "<|start|>"
 
 
-def verify(port):
+def verify(port, extended=False):
     client = build_opener(ProxyHandler({}))
 
     def post(endpoint, data):
@@ -50,17 +50,22 @@ def verify(port):
             check(token in biased, "Lost the caller's logit bias")
         print("PASS", label)
     for case in tasks():
-        if case[1] not in ("short", "edit", "prefill", "follow"):
+        if extended and case[0] == "audio_upload":
+            streamed = measure(client, f"http://127.0.0.1:{port}", case)
+            check(streamed["ok"] and streamed["stop"] != "limit", "streamed edit or EOM cleanup")
+            print("PASS streamed edit", streamed["stop"])
+        if not (extended and case[1] == "refactor") and case[1] not in ("short", "edit", "prefill", "follow"):
             continue
         reply = post("completion", {**json.loads(payload_for(case)), "stream": False})
-        check(reply["content"].strip() == case[3] and reply["stop_type"] != "limit", case[0])
+        check(correct(case[0], reply["content"], case[3]) and reply["stop_type"] != "limit", case[0])
         print("PASS", case[0], reply["stop_type"])
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8093)
+    parser.add_argument("--extended", action="store_true", help="also test streaming and both refactoring cases")
     options = parser.parse_args()
     if not 1 <= options.port <= 65535:
         parser.error("Invalid port")
-    verify(options.port)
+    verify(options.port, options.extended)

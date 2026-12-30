@@ -6,12 +6,21 @@
 
 ## 启动与停止
 
-在第一个窗口检查文件并启动服务。
+在第一个窗口检查文件并启动服务。项目默认使用 nerkyor 原版。
 
 ```powershell
 .\start.cmd --check
 .\start.cmd
 ```
+
+选择 Xtopia 合并版时，改用下面两条命令。免编译包也可双击 `start-spellbreak.cmd`。
+
+```powershell
+.\start.cmd --spellbreak --check
+.\start.cmd --spellbreak
+```
+
+合并版与原版的分词器及最终输出权重一致。为启用中文草稿候选优化，`--spellbreak` 在加载时仅在内存中覆盖 `general.name`，磁盘上的 GGUF 保持不变。客户端看到的模型 ID 为 `Coder393-Spellbreak`。
 
 启动日志中的 `b390-profile match=1 auto=1` 表示已匹配 B390 自动策略。等待服务就绪后，在另一个窗口运行中文问答检查，预期答案为 `96`，结束原因为 `stop`。若改过窗口，请把命令中的 131072 也改为实际值。
 
@@ -61,7 +70,14 @@ $reply.timings | Select-Object cache_n, prompt_n, prompt_ms, predicted_per_secon
 
 ## 单行补全
 
-从 v1.0.1 起，B390 自动配置下的原生 `/completion` 请求若使用字符串提示、温度 0 和换行停止串，服务端会抑制当前词表里的 `<|eom|>`，并把 `<|start|>` 加入停止串。前者可在答案之前开启新的消息序列。后者阻止模型在正文结束后继续输出角色标记。EOS、EOT 和请求原有的停止串仍然有效。
+在 B390 自动配置下，原生 `/completion` 请求使用字符串提示、温度 0 和换行停止串时，两版都会把 `<|start|>` 加入停止串，防止正文后出现角色标记。EOS、EOT 和请求原有的停止串仍然有效。
+
+| 配置 | 如何处理消息结束标记 `<|eom|>` |
+|---|---|
+| 原版 | 沿用 v1.0.1 规则，整次单行补全都屏蔽该标记，避免答案前进入新一轮消息 |
+| Spellbreak | v1.0.2 起只在可见正文出现前屏蔽该标记。正文开始后，若模型选中它，服务就正常结束，避免强制续写导致重复指令 |
+
+启动器仅在 `--spellbreak` 下为服务设置 `CODER_B390_LINE_EOM=1`。前导空白和隐藏控制标记不算正文。服务按主模型已确认的词元判断，草稿提议本身不会提前结束输出。
 
 以下为最小示例，在已启动的服务上执行。
 
@@ -72,7 +88,7 @@ $r.content
 $r.generation_settings.stop
 ```
 
-聊天、OpenAI 兼容补全、多行生成、非零温度、显式语法约束、概率查询、词元偏置和忽略 EOS 的请求保留原行为。提示、停止串或保留词元中若已指定这两个标记之一，服务也不会自动调整。需要原始控制标记时，可传 `"preserved_tokens":["<|start|>"]`。使用 `python -X utf8 -B scripts/check_lines.py` 检查边界条件和非流式结果。该修复不保证任意答案的语义或格式正确。
+聊天、OpenAI 兼容补全、多行生成、非零温度、后端采样、显式语法约束、概率查询、词元偏置和忽略 EOS 的请求保留原行为。启用特殊标记输出，或在提示、停止串或保留词元中指定上述两个标记之一，服务也不会自动调整。需要原始控制标记时，可传 `"preserved_tokens":["<|start|>"]`。使用 `python -X utf8 -B scripts/check_lines.py` 检查边界条件和非流式结果。该修复不保证任意答案的语义或格式正确。
 
 ## 切换参数
 
@@ -80,6 +96,7 @@ $r.generation_settings.stop
 |---|---|
 | `.\start.cmd --version` 或 `.\start.cmd --help` | 查看项目版本或支持的选项 |
 | `.\start.cmd --dry-run` | 预览启动命令和策略变量，无需模型 |
+| `.\start.cmd --spellbreak --dry-run` | 预览合并版模型路径、兼容参数及单行结束规则开关 |
 | `.\start.cmd --model ".\models\target.gguf" --draft ".\models\draft.gguf"` | 使用自己的模型路径。含空格的路径加引号 |
 | `.\start.cmd --server ".\runtime\llama-server.exe"` | 指定使用本项目补丁构建的服务程序，运行库应在同一目录 |
 | `.\start.cmd --context 32768 --port 8100` | 缩小窗口并改端口。客户端与检查脚本也要改用 8100 |
@@ -93,10 +110,10 @@ $r.generation_settings.stop
 
 比较两次请求的 `timings`。`cache_n` 是复用词元数，`prompt_n` 是新处理的输入词元数，`prompt_ms` 是处理输入的毫秒数。`predicted_per_second` 只衡量生成阶段。追问即使生成速度相同，也可能因少处理输入而更快返回。
 
-默认内存提示缓存为 1,024 MiB，保留 6 个上下文检查点。若要跨进程复用长前缀，可显式指定私有磁盘目录。
+默认内存提示缓存为 1,024 MiB，保留 6 个上下文检查点。若要跨进程复用长前缀，可显式指定私有磁盘目录。请为不同主模型分开指定目录，例如原版使用下面的路径，合并版使用 `prompt-cache\spellbreak`。
 
 ```powershell
-.\start.cmd --disk-cache "$env:LOCALAPPDATA\Coder393\prompt-cache"
+.\start.cmd --disk-cache "$env:LOCALAPPDATA\Coder393\prompt-cache\original"
 ```
 
 磁盘提示缓存上限为 4,096 MiB，至少 4,096 个词元才考虑保存，读取也要求能复用足够多的词元。重启后仍需加载模型并发送完整历史。缓存可能含可还原的输入内容，请勿上传或共享。
@@ -106,6 +123,7 @@ $r.generation_settings.stop
 | 现象 | 优先检查 |
 |---|---|
 | `Missing file`、`Invalid GGUF header` | 运行 `.\start.cmd --dry-run` 核对路径。`--check` 检查服务程序、八个运行库和模型文件头。要核对完整 SHA-256，请按[模型说明](models.md)运行校验脚本 |
+| 提示模型与 Spellbreak 选项不符 | 使用合并版时，即便通过 `--model` 指定路径也需加 `--spellbreak`。使用原版时去掉该选项。两份主模型大小相同，请核对 SHA-256 |
 | 端口占用或连接失败 | 先确认之前的服务是否已退出。默认端口用 `Invoke-RestMethod http://127.0.0.1:8093/health` 检查。更换端口后可用 `python -X utf8 -B scripts/smoke.py --port 8100` 复核 |
 | 出现 `B390 profile mismatch` | 检查日志中的 `b390-check`，核对显卡、模型组合和服务程序路径。若混用了其他版本的 DLL，请[重新解压整个 ZIP](windows.md)到新目录，或按[构建指南](../engine/README.md)重新生成整套运行库 |
 | 回复被截断 | 查看 `finish_reason`。若为 `length`，检查请求的 `max_tokens` 和剩余窗口，缩短输入或增加可用输出预算 |
