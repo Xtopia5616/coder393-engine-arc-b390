@@ -1,0 +1,97 @@
+# 在 Windows 上使用 Coder393
+
+[文档索引](README.md) · [编译后端](../engine/README.md) · [模型与校验](models.md) · [测试与复核](validation.md)
+
+以下命令在仓库根目录的 PowerShell 中运行。首次使用请先完成后端构建和两份模型的校验。默认服务只监听本机，一个请求槽，窗口为 131,072 个词元，输入、聊天模板与输出共用这个额度。
+
+## 启动与停止
+
+在第一个窗口检查文件并启动服务。
+
+```powershell
+.\start.cmd --check
+.\start.cmd
+```
+
+启动日志中的 `b390-profile match=1 auto=1` 表示已匹配 B390 自动策略。等待服务就绪后，在另一个窗口运行中文问答检查，预期答案为 `96`，结束原因为 `stop`。若改过窗口，请把命令中的 131072 也改为实际值。
+
+```powershell
+python -X utf8 -B scripts/smoke.py --expect-context 131072
+```
+
+停服或切换配置时，在第一个窗口按一次 Ctrl+C，等待退出。启动器最多等待 120 秒。再次按 Ctrl+C 会强制结束，可能中断缓存写入。
+
+## 接入客户端
+
+推荐使用聊天接口，尤其是要求严格格式的问答。处理号码、金额等结构化结果时，检查停止原因并验证整段内容符合格式。v1.0.0 的[长文复查](benchmark.md)发现直接按第一个控制标记截断可能丢掉答案。
+
+OpenAI 兼容客户端的 API 基址填 `http://127.0.0.1:8093/v1`。如需填写模型名，可通过下面的请求读取实际 ID。不要在基址后重复添加 `/v1`。
+
+```powershell
+$api = 'http://127.0.0.1:8093/v1'
+$model = (Invoke-RestMethod "$api/models").data[0].id
+$body = @{
+    model = $model
+    messages = @(@{ role = 'user'; content = '请计算 12 乘以 8，只输出结果的阿拉伯数字。' })
+    temperature = 0
+    max_tokens = 384
+    cache_prompt = $true
+    stream = $false
+} | ConvertTo-Json -Depth 6
+$reply = Invoke-RestMethod -Method Post -Uri "$api/chat/completions" -ContentType 'application/json; charset=utf-8' -Body $body
+$reply.choices[0].message.content
+$reply.timings | Select-Object cache_n, prompt_n, prompt_ms, predicted_per_second
+```
+
+若要使用本项目的中文候选校准与原文复用，请显式传入 `temperature = 0`。非零温度下这些特定策略会让路给常规采样。服务启动时启用自动策略不代表每个请求都会触发复用。原文较短、候选存在冲突或近期验证收益较低时，服务会跳过部分提议。
+
+## 单行补全
+
+从 v1.0.1 起，B390 自动配置下的原生 `/completion` 请求若使用字符串提示、温度 0 和换行停止串，服务端会抑制当前词表里的 `<|eom|>`，并把 `<|start|>` 加入停止串。前者可在答案之前开启新的消息序列。后者阻止模型在正文结束后继续输出角色标记。EOS、EOT 和请求原有的停止串仍然有效。
+
+以下为最小示例，在已启动的服务上执行。
+
+```powershell
+$body = @{ prompt = '1+1='; temperature = 0; n_predict = 16; stop = @("`n") } | ConvertTo-Json
+$r = Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:8093/completion' -ContentType 'application/json; charset=utf-8' -Body $body
+$r.content
+$r.generation_settings.stop
+```
+
+聊天、OpenAI 兼容补全、多行生成、非零温度、显式语法约束、概率查询、词元偏置和忽略 EOS 的请求保留原行为。提示、停止串或保留词元中若已指定这两个标记之一，服务也不会自动调整。需要原始控制标记时，可传 `"preserved_tokens":["<|start|>"]`。使用 `python -X utf8 -B scripts/check_lines.py` 检查边界条件和非流式结果。该修复不保证任意答案的语义或格式正确。
+
+## 切换参数
+
+| 命令 | 使用场景 |
+|---|---|
+| `.\start.cmd --version` 或 `.\start.cmd --help` | 查看项目版本或支持的选项 |
+| `.\start.cmd --dry-run` | 预览启动命令和策略变量，无需模型 |
+| `.\start.cmd --model ".\models\target.gguf" --draft ".\models\draft.gguf"` | 使用自己的模型路径。含空格的路径加引号 |
+| `.\start.cmd --server ".\runtime\llama-server.exe"` | 指定使用本项目补丁构建的服务程序，运行库应在同一目录 |
+| `.\start.cmd --context 32768 --port 8100` | 缩小窗口并改端口。客户端与检查脚本也要改用 8100 |
+| `.\start.cmd --trace` | 查看草稿验证、候选选择与复用过程。只用非敏感样本排错 |
+
+可选窗口为 `8192`、`16384`、`32768`、`65536` 和 `131072`。内存紧张时先退出其他模型服务，试用 `--context 32768` 或 `--context 8192`。Windows 低内存通知会触发警告并提高检查频率。可用物理内存低于 256 MiB 时，启动器会停止推理。
+
+## 让长对话复用缓存
+
+保留同一服务进程。每次发送完整消息历史，把稳定的系统提示、工具定义和原文放在前面，追加上一轮回复和新问题。改变早期消息、模板或时间戳可能使公共前缀缩短。
+
+比较两次请求的 `timings`。`cache_n` 是复用词元数，`prompt_n` 是新处理的输入词元数，`prompt_ms` 是处理输入的毫秒数。`predicted_per_second` 只衡量生成阶段。追问即使生成速度相同，也可能因少处理输入而更快返回。
+
+默认内存提示缓存为 1,024 MiB，保留 6 个上下文检查点。若要跨进程复用长前缀，可显式指定私有磁盘目录。
+
+```powershell
+.\start.cmd --disk-cache "$env:LOCALAPPDATA\Coder393\prompt-cache"
+```
+
+磁盘提示缓存上限为 4,096 MiB，至少 4,096 个词元才考虑保存，读取也要求能复用足够多的词元。重启后仍需加载模型并发送完整历史。缓存可能含可还原的输入内容，请勿上传或共享。
+
+## 常见问题
+
+| 现象 | 优先检查 |
+|---|---|
+| `Missing file`、`Invalid GGUF header` | 运行 `.\start.cmd --dry-run` 核对路径。`--check` 检查服务程序、八个运行库和模型文件头。要核对完整 SHA-256，请按[模型说明](models.md)运行校验脚本 |
+| 端口占用或连接失败 | 先确认之前的服务是否已退出。默认端口用 `Invoke-RestMethod http://127.0.0.1:8093/health` 检查。更换端口后可用 `python -X utf8 -B scripts/smoke.py --port 8100` 复核 |
+| 出现 `B390 profile mismatch` | 检查日志中的 `b390-check`，核对显卡、模型组合和服务程序路径。若混用了其他版本的 DLL，请按[构建指南](../engine/README.md)重新生成整套运行库 |
+| 回复被截断 | 查看 `finish_reason`。若为 `length`，检查请求的 `max_tokens` 和剩余窗口，缩短输入或增加可用输出预算 |

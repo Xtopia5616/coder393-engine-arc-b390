@@ -24,6 +24,18 @@ pwsh -NoProfile -File .\engine\build.ps1 -Jobs 4
 
 可以重复调用。若已有源码的提交号、补丁或新增文件与本次构建冲突，脚本会停止。选择另一个 `-WorkDir` 可以保留原有工作树。
 
+## 从旧版本升级
+
+v1.0.1 的单行补全修复位于服务端 C++ 补丁中。只替换启动脚本或查看 `--version` 不能确认运行库已升级。已有 v1.0.0 构建时，先退出服务，使用一个新工作目录。下面的命令把新运行库放在独立目录，保留原有的 `runtime` 以便回退。
+
+```powershell
+pwsh -NoProfile -File .\engine\build.ps1 -WorkDir .\build\v101 -RuntimeDir .\runtime\v101
+.\start.cmd --server .\runtime\v101\llama-server.exe --check
+.\start.cmd --server .\runtime\v101\llama-server.exe
+```
+
+另开一个窗口执行 `python -X utf8 -B scripts/check_lines.py` 验证生效。后续启动仍需指定同一 `--server`，实测脚本也接受此参数。需要将新版安装到默认位置时，先备份旧运行库，再用上述构建命令去掉 `-RuntimeDir .\runtime\v101`。如需完整回退，使用 [v1.0.0 源码](https://github.com/Xtopia5616/coder393-on-intel-arc-b390/releases/tag/v1.0.0) 与其配套运行库。不要混用 DLL。
+
 ## 复用已有依赖
 
 已有兼容的 Vulkan 头文件和 x64 导入库时，可用 `-VulkanInclude` 和 `-VulkanLibrary` 指定路径。若已有匹配的 MSVC Release 版 Shaderc 静态库，`-ShadercRoot` 可指向上游编译产生的 `vk-shaderc` 目录。该目录应含 `include/shaderc/shaderc.h`、SPIR-V 依赖头文件与 `lib/Release/shaderc_combined.lib`。三个选项可独立使用。以下为示例路径。

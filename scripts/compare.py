@@ -1,0 +1,221 @@
+"""Paired, local comparison of stock llama.cpp and the B390 runtime on Windows."""
+import argparse
+from contextlib import contextmanager
+import hashlib
+import json
+import os
+from pathlib import Path
+import signal
+import socket
+import subprocess
+import sys
+import threading
+import time
+from urllib.request import build_opener, ProxyHandler, Request
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from launcher import run
+from launcher.ram_guard import monitor
+from scripts.workloads import tasks, correct
+
+PROFILES = ("plain", "stock3", "stock6", "stock15", "b390")
+DRAFT_FLAGS = ("-ctkd", "-ctvd", "--spec-type", "-md", "-ngld",
+               "--spec-draft-n-max", "--spec-draft-sampling")
+clock = time.perf_counter
+
+
+def command(args, profile, port):
+    binary = args.server if profile == "b390" else args.stock
+    cmd, env = run.command(port, server=binary, model=args.model, draft=args.draft, context=args.context)
+    if profile != "b390":
+        env = {k: v for k, v in env.items() if not k.upper().startswith(run.PROFILE_PREFIXES)}
+    if profile == "plain":
+        for k in DRAFT_FLAGS:
+            pos = cmd.index(k)
+            del cmd[pos:pos+2]
+    elif profile.startswith("stock"):
+        cmd[cmd.index("--spec-draft-n-max")+1] = str(int(profile[5:]))
+    return cmd, env
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def binary_id(exe):
+    return {"llama-server.exe": digest(exe.read_bytes()),
+            "llama-server-impl.dll": digest(exe.with_name("llama-server-impl.dll").read_bytes()),
+            "ggml-vulkan.dll": digest(exe.with_name("ggml-vulkan.dll").read_bytes())}
+
+
+def check(flag, message):
+    if not flag:
+        raise ValueError(message)
+
+
+@contextmanager
+def service(cmd, env, log, info):
+    """Monitor the child even while a long HTTP read is blocking."""
+    end = threading.Event()
+    errors = []
+    start = clock()
+    with monitor() as sample, log.open("xb") as out:
+        sample()
+        proc = subprocess.Popen(cmd, env=env, cwd=ROOT, stdout=out, stderr=subprocess.STDOUT,
+                                creationflags=subprocess.CREATE_NEW_PROCESS_GROUP)
+
+        def guard():
+            try:
+                while not end.is_set():
+                    delay = sample()
+                    end.wait(delay)
+            except Exception as exc:
+                errors.append(exc)
+                if proc.poll() is None:
+                    proc.terminate()
+
+        watcher = threading.Thread(target=guard, daemon=True)
+        watcher.start()
+        try:
+            base = f"http://127.0.0.1:{cmd[cmd.index('--port')+1]}"
+            client = build_opener(ProxyHandler({}))
+            while True:
+                if proc.poll() is not None or clock() - start > 240:
+                    raise RuntimeError(f"Startup failed. Check {log}")
+                try:
+                    with client.open(base+"/health", timeout=2) as f:
+                        if f.status == 200:
+                            break
+                except OSError:
+                    pass
+                time.sleep(.15)
+            info["ready_s"] = round(clock()-start, 3)
+            with client.open(base+"/props", timeout=10) as f:
+                info["ctx"] = json.load(f)["default_generation_settings"]["n_ctx"]
+            check(info["ctx"] == int(cmd[cmd.index("-c")+1]), "Unexpected context")
+            trace = log.read_text(encoding="utf8", errors="replace")
+            check("using device Vulkan" in trace and "B390 GPU" in trace, "Expected Arc B390 via Vulkan")
+            check(("b390-profile match=1 auto=1" in trace) == (info["profile"] == "b390"),
+                  "Unexpected B390 profile. Check the binaries and model.")
+            check(("adding speculative implementation 'draft-dflash2'" in trace)
+                  == (info["profile"] != "plain"), "Unexpected draft dispatch")
+            print(info["profile"], "ready in", info["ready_s"], "s", flush=True)
+            yield client, base
+        finally:
+            try:
+                if proc.poll() is None:
+                    proc.send_signal(signal.CTRL_BREAK_EVENT)
+                    proc.wait(timeout=90)
+            finally:
+                if proc.poll() is None:
+                    proc.terminate()
+                    proc.wait(timeout=15)
+                end.set()
+                watcher.join()
+            if errors:
+                raise errors[0]
+    check(proc.returncode == 0, "Nonzero server exit")
+
+
+def payload_for(case):
+    _, group, prompt, _, limit, stops = case
+    payload = dict(prompt=prompt, n_predict=limit, seed=42, temperature=0, stop=stops,
+                   stream=True, cache_prompt=group in ("prefill", "follow"))
+    return json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()
+
+
+def measure(client, base, case, *, preview=False, capture=None):
+    name, group, prompt, expected, limit, stops = case
+    data = payload_for(case)
+    req = Request(base+"/completion", data=data, headers={"Content-Type":"application/json"})
+    first = final = None
+    text = []
+    start = clock()
+    with client.open(req, timeout=600) as stream:
+        for line in stream:
+            if not line.startswith(b"data:") or line.strip().endswith(b"[DONE]"):
+                continue
+            part = json.loads(line[5:])
+            if part.get("content"):
+                if first is None:
+                    first = clock()
+                text.append(part["content"])
+            if part.get("stop"):
+                final = part
+                break
+    wall = clock()-start
+    check(final and first, f"{name}: missing response")
+    tm = final["timings"]
+    answer = "".join(text)
+    if capture is not None:
+        capture(answer)
+    if preview:
+        print(name, repr(answer), flush=True)
+    n = int(tm["predicted_n"])
+    accepted = int(tm.get("draft_n_accepted", 0))
+    proposed = int(tm.get("draft_n", 0))
+    check(0 < n <= limit and tm["predicted_ms"] > 0, f"{name}: token budget or timing")
+    check(0 <= accepted <= proposed, f"{name}: acceptance")
+    return dict(name=name, group=group, request=digest(data), output=digest(answer.encode()),
+                ok=correct(name, answer, expected), stop=final.get("stop_type"), n=n, limit=limit,
+                cached=tm["cache_n"], prompt=tm["prompt_n"], pp_ms=round(tm["prompt_ms"], 3),
+                decode_ms=round(tm["predicted_ms"], 3), first_ms=round((first-start)*1000, 2),
+                wall_ms=round(wall*1000, 2), accepted=accepted, proposed=proposed)
+
+
+def execute(args, profile):
+    label = args.out / profile
+    dest = label.with_suffix(".json")
+    check(not dest.exists(), f"Choose a new output directory to preserve {dest}")
+    with socket.socket() as sk:
+        sk.bind((run.HOST, 0))
+        port = sk.getsockname()[1]
+    cmd, env = command(args, profile, port)
+    rows = []
+    info = dict(profile=profile, version=run.version(), files=binary_id(Path(cmd[0])),
+                complete=False, rows=rows)
+    def save():
+        dest.write_text(json.dumps(info, ensure_ascii=False, indent=2)+"\n", encoding="utf8")
+    with service(cmd, env, label.with_suffix(".log"), info) as (client, base):
+        measure(client, base, ("warm", "warm", "def add(a,b):\n    return a+b\n\ndef sub(a,b):\n", None, 32, []))
+        for case in tasks():
+            row = measure(client, base, case, preview=args.show_answers)
+            rows.append(row)
+            save()
+            print(profile, row["name"], row["ok"], row["n"], "tokens",
+                  round(row["n"]*1000/row["decode_ms"], 2), "t/s",
+                  f"{row['accepted']}/{row['proposed']}", row["prompt"], "+", row["cached"], flush=True)
+    check(profile == "plain" or sum(r["proposed"] for r in rows) > 0, "No draft statistics")
+    info["complete"] = True
+    save()
+
+
+def check_idle():
+    running = subprocess.check_output(["tasklist", "/FI", "IMAGENAME eq llama-server.exe", "/NH"])
+    check(b"llama-server.exe" not in running.lower(), "Stop other llama-server processes first")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--stock", type=Path, required=True, help="Original b13681 Windows Vulkan llama-server.exe")
+    ap.add_argument("--server", type=Path, default=run.SERVER)
+    ap.add_argument("--model", type=Path, default=run.MODEL)
+    ap.add_argument("--draft", type=Path, default=run.DRAFT)
+    ap.add_argument("--context", type=int, choices=(32768,65536,131072), default=32768)
+    ap.add_argument("--profiles", nargs="+", choices=PROFILES, default=["plain","b390","stock3","stock15"])
+    ap.add_argument("--show-answers", action="store_true", help="print synthetic test responses to the console")
+    ap.add_argument("--out", type=Path, default=ROOT / "logs" / time.strftime("%Y%m%d-%H%M%S"))
+    args = ap.parse_args()
+    if sys.platform != "win32":
+        ap.error("Live testing requires Windows")
+    check(len(set(args.profiles)) == len(args.profiles), "Repeated profile")
+    check(args.stock.resolve() != args.server.resolve(), "Supply separate upstream and patched binaries")
+    args.out.mkdir(exist_ok=True, parents=True)
+    for profile in args.profiles:
+        check_idle()
+        execute(args, profile)
+
+
+if __name__ == "__main__":
+    main()

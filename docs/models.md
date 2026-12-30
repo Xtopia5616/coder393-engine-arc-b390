@@ -2,7 +2,7 @@
 
 [返回首页](../README.md) · [校验和下载脚本](../scripts/models.py)
 
-此配置针对下面两份文件验证。两份模型分别来自不同的发布者。链接固定到本次核对的版本，模型卡均标注 Apache-2.0。使用前请查看相应模型卡与许可。
+此配置针对下面两份文件验证，下载链接固定到本次核对的版本。两份模型卡均标注 Apache-2.0。请一并阅读 [Coder393 模型卡第 7 节](https://huggingface.co/nerkyor/Muse-Glimmer-1.5-30B-Coder393-EfficientThink/blob/3e1508a670e83a619ee9b7d932455bfc4b752ede/README.md)、[Meta Muse 使用政策](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B/blob/main/USAGE_POLICY.md)和[草稿来源说明](https://huggingface.co/Xtopia/Muse-Glimmer-1.5-30B-Coder393-EfficientThink-Spellbreak-GGUF/blob/3b50624f52d505d380af200c23b3b8419ad6ce19/NOTICE)。项目的源码许可不替代权重条款。
 
 | 文件位置 | 固定版本与文件 | 字节数 |
 |---|---|---:|
@@ -20,7 +20,7 @@ d826beb783958cef557b9f3600337244d072caa9d6557ed545d2f8351a4704c2  draft.gguf
 
 ## 使用已有文件
 
-从仓库根目录运行，替换下面两个示例路径。验证脚本默认只在本地读文件。启动器的 `--check` 只检查路径、Vulkan DLL 和 GGUF 文件头，完整散列由第一条 Python 命令计算。
+从仓库根目录运行，替换下面两个示例路径。验证脚本默认只在本地读文件。启动器的 `--check` 核对服务程序、构建脚本生成的八个 DLL 和 GGUF 文件头，完整散列由第一条 Python 命令计算。
 
 ```powershell
 $target = '.\models\target.gguf'

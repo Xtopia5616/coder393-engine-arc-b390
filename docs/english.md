@@ -1,8 +1,23 @@
 # coder393-on-intel-arc-b390
 
-[中文首页](../README.md) · [Model files](models.md) · [Build details](../engine/README.md) · [License scope](../NOTICE.md)
+[中文首页](../README.md) · [Attribution](credits.md) · [Benchmark](benchmark.md) · [Model files](models.md) · [Build](../engine/README.md) · [Licensing](../NOTICE.md)
 
-Run Muse Glimmer 1.5 30B Coder393 locally on an Intel Arc B390 under Windows x64. This project adds Vulkan kernels, DFlash2 draft verification, Chinese candidate calibration and adaptive span reuse for localized edits to a pinned revision of llama.cpp. Version 1.0.0 carries forward the V5.5 daily configuration. The upstream engine has a separate build number.
+Run Muse Glimmer 1.5 30B Coder393 locally on Intel Arc B390 under Windows x64. The biggest measured gains were in localized edits that preserve much of the source. Version 1.0.1 retains the V5.5 configuration and fixes unwanted chat turns in single-line raw completions. [Rebuild the server when upgrading](../engine/README.md#从旧版本升级).
+
+## What the upstream projects contribute
+
+Meta Superintelligence Labs developed Muse Glimmer. nerkyor provided Coder393 post-training and the mixed-precision GGUF. The DFlash researchers and Inco AI developed the draft methods. The llama.cpp and ggml communities implemented Vulkan inference, DFlash2, caching and serving. All draft runs use Xtopia's FFN Q2_K assistant, 33.35% smaller on disk than the Q4_K_M source. [Contributor records and measurements](credits.md) distinguish these contributions from the B390 changes.
+
+This project tunes Vulkan matrix and attention kernels, varies draft length, calibrates later Chinese candidates and reuses unchanged text or code. On two small refactors the upstream runtime already cut combined wait time from **59.36 s to 17.11 s** using DFlash2 with a cap of 15. This project brought it down to **10.43 s** with byte-identical output.
+
+| One pass at 32K, raw completion | Official, no draft | Official, cap 3 | Official, cap 15 | B390 v1.0.1 |
+|---|---:|---:|---:|---:|
+| Python and C++ refactoring, tokens/s | 7.19 | 15.83 | 28.67 | 46.32 |
+| Chinese editing, tokens/s | 7.23 | 15.99 | 29.90 | 52.98 |
+| Chinese prose, tokens/s | 7.27 | 5.54 | 2.97 | 8.57 |
+| Strict checks passed | 9/10 | 9/10 | 9/10 | 10/10 |
+
+The official results are from the original run. The project column is the v1.0.1 retest on the same machine. Official builds passed one of two edits, v1.0.1 passed both with a shorter response. Prose differed and was not graded. All four lookups in one document returned extra text on v1.0.0. On v1.0.1 the raw and chat endpoints each passed all four. See [per-request data](../benchmarks/b390-32k/v1.0.1/README.md) and the [original run](../benchmarks/b390-32k/README.md). The [reproduction guide](benchmark.md#自己复测) includes the official binary and invocation.
 
 ## Build and run
 

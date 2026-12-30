@@ -110,6 +110,10 @@ class CommandLineTests(unittest.TestCase):
             server.touch()
             dll.touch()
             model.write_bytes(b"GGUF")
+            draft.write_bytes(b"GGUF")
+            self.assertEqual(run.main(args + ["--check"]), 1)
+            for name in run.RUNTIME_LIBS:
+                (folder / name).touch()
             draft.write_bytes(b"invalid")
             self.assertEqual(run.main(args + ["--check"]), 1)
             draft.write_bytes(b"GGUF")

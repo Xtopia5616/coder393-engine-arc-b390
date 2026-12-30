@@ -2214,7 +2214,7 @@ index 4baf91aa91f8334b1ca630b38059d72cc47b6f59..d8e3937bb7a230dbda2178f3308a8ed3
      server-realtime.cpp
      server-realtime.h
 diff --git a/tools/server/server-context.cpp b/tools/server/server-context.cpp
-index f554d7ff6b0506dbdf8441bfd92dea9334fec950..605256ab7287419c1a92115610de77fa23f3a95d 100644
+index f554d7ff6b0506dbdf8441bfd92dea9334fec950..18b6ee4fef43bd4a0981f729a55e544759fb9b8f 100644
 --- a/tools/server/server-context.cpp
 +++ b/tools/server/server-context.cpp
 @@ -1,4 +1,7 @@
@@ -2272,7 +2272,18 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..605256ab7287419c1a92115610de77fa
          SLT_DBG(*this, "%s", "\n");
  
          spec_is_replay = false;
-@@ -1166,6 +1201,52 @@ private:
+@@ -1131,6 +1166,10 @@ public:
+         return mtmd_cap.chat;
+     }
+ 
++    bool uses_b390_profile() const {
++        return b390_auto;
++    }
++
+     server_decision_context decision;
+ 
+     server_queue    queue_tasks;
+@@ -1166,6 +1205,52 @@ private:
      // use server_context methods instead
  
      common_params params_base;
@@ -2325,7 +2336,7 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..605256ab7287419c1a92115610de77fa
  
      // note: keep these alive - they determine the lifetime of the model, context, etc.
      common_init_result_ptr llama_init;
-@@ -1648,6 +1729,23 @@ private:
+@@ -1648,6 +1733,23 @@ private:
              return false;
          }
  
@@ -2349,7 +2360,7 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..605256ab7287419c1a92115610de77fa
          // the copy shares the KV cells between 2 slots, and shifting a shared cell would move it for both
          {
              // a part of a sequence can be copied only if all of its cells are kept
-@@ -3924,7 +4022,21 @@ private:
+@@ -3924,7 +4026,21 @@ private:
          int32_t off_next = 0;
          int32_t n_batch = llama_n_batch(ctx_tgt);
          for (int32_t off = 0; off < batch.size(); off = off_next) {
@@ -2372,7 +2383,7 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..605256ab7287419c1a92115610de77fa
              try {
                  scoped_timer t(t_decode, n_decode);
                  // TODO @ngxson : maybe handle n_batch == 1 here instead of inside decode()
-@@ -4173,7 +4285,55 @@ private:
+@@ -4173,7 +4289,55 @@ private:
                  const bool use_ckpt_tgt = ctx_tgt_seq_rm_type == COMMON_CONTEXT_SEQ_RM_TYPE_FULL;
                  const bool use_ckpt_dft = ctx_dft_seq_rm_type == COMMON_CONTEXT_SEQ_RM_TYPE_FULL;
  
@@ -2429,7 +2440,7 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..605256ab7287419c1a92115610de77fa
  
                  if (n_draft_max > 0) {
                      GGML_ASSERT(slot.can_speculate());
-@@ -4212,6 +4372,8 @@ private:
+@@ -4212,6 +4376,8 @@ private:
                              /* .result_q = */ spec_reject ? &slot.spec_draft_q : nullptr,
                              /* .temp     = */ slot.task->params.sampling.temp,
                              /* .seed     = */ slot.task->params.sampling.seed,
@@ -2438,7 +2449,7 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..605256ab7287419c1a92115610de77fa
                          };
  
                          drafting.push_back(&slot);
-@@ -4222,8 +4384,28 @@ private:
+@@ -4222,8 +4388,28 @@ private:
  
          // generate the actual drafts (if any)
          if (!drafting.empty()) {
@@ -2468,7 +2479,7 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..605256ab7287419c1a92115610de77fa
              });
          }
  
-@@ -4231,6 +4413,8 @@ private:
+@@ -4231,6 +4417,8 @@ private:
          iterate(drafting, [&](server_slot & slot) {
              auto & draft = slot.spec_draft;
              auto & ckpt  = slot.spec_ckpt;
@@ -2477,7 +2488,7 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..605256ab7287419c1a92115610de77fa
  
              slot.stats.n_draft_tokens += draft.size();
  
-@@ -4277,6 +4461,9 @@ private:
+@@ -4277,6 +4465,9 @@ private:
  
          // update the batch with the sampled/drafted tokens
          iterate(generating, [&](server_slot & slot) {
@@ -2487,7 +2498,7 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..605256ab7287419c1a92115610de77fa
              slot.handle_last_sampled_token(batch);
          });
  
-@@ -4708,6 +4895,17 @@ private:
+@@ -4708,6 +4899,17 @@ private:
                      }
  
                      bool do_checkpoint = params_base.n_ctx_checkpoints > 0;
@@ -2505,7 +2516,7 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..605256ab7287419c1a92115610de77fa
  
                      // make checkpoints only for completion tasks
                      do_checkpoint = do_checkpoint && slot.task->type == SERVER_TASK_TYPE_COMPLETION;
-@@ -4777,6 +4975,25 @@ private:
+@@ -4777,6 +4979,25 @@ private:
  
                      const auto & spans = slot.task->params.message_spans;
                      const auto last_user_pos = spans.last_user_message_pos();
@@ -2531,7 +2542,7 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..605256ab7287419c1a92115610de77fa
  
                      const int32_t n_decision_first = slot.task->type == SERVER_TASK_TYPE_DECISION ? slot.task->decision.pos_first() : -1;
  
-@@ -4823,7 +5040,7 @@ private:
+@@ -4823,7 +5044,7 @@ private:
                          slot.prompt.tokens.push_back(cur_tok);
  
                          // break at the last user message, or at user messages at least min step past the last checkpoint
@@ -2540,7 +2551,7 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..605256ab7287419c1a92115610de77fa
                              const auto pos = slot.prompt.n_tokens();
                              const auto & checkpoints = slot.prompt.checkpoints;
  
-@@ -4837,7 +5054,7 @@ private:
+@@ -4837,7 +5058,7 @@ private:
                          //  - 4 + n_ubatch
                          //  - 4
                          // ref: https://github.com/ggml-org/llama.cpp/pull/20288
@@ -2549,7 +2560,7 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..605256ab7287419c1a92115610de77fa
                              static const int checkpoint_offsets[] = {4 + n_ubatch, 4};
  
                              bool should_break = false;
-@@ -5086,12 +5303,37 @@ private:
+@@ -5086,12 +5307,37 @@ private:
              has_output |= batch.tokens[i].output;
          }
  
@@ -2588,7 +2599,7 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..605256ab7287419c1a92115610de77fa
                  llama_synchronize(ctx_tgt);
              }
          });
-@@ -5161,10 +5403,25 @@ private:
+@@ -5161,10 +5407,25 @@ private:
              metrics_post_decode(off, batch.view.size(), has_output);
          }
  
@@ -2615,7 +2626,7 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..605256ab7287419c1a92115610de77fa
              bool ok = true;
              queue_tasks.yield_to_queue([&]() {
                  ok = common_speculative_process(spec.get(), batch.view);
-@@ -5178,6 +5435,12 @@ private:
+@@ -5178,6 +5439,12 @@ private:
              }
          }
  
@@ -2628,7 +2639,7 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..605256ab7287419c1a92115610de77fa
          // handle `n_cmpl > 1` tasks - when the main prompt is processed, activate all child tasks too
          for (auto & slot : slots) {
              if (slot.state == SLOT_STATE_DONE_PROMPT && slot.task->is_parent()) {
-@@ -5314,7 +5577,9 @@ private:
+@@ -5314,7 +5581,9 @@ private:
                  populate_token_probs(slot, result, slot.task->params.post_sampling_probs, params_base.special, tok_idx);
              }
  
@@ -2639,7 +2650,7 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..605256ab7287419c1a92115610de77fa
                  // release slot because of stop condition
                  slot.print_timings();
                  send_final_response(slot);
-@@ -5343,9 +5608,24 @@ private:
+@@ -5343,9 +5612,24 @@ private:
  
              // verify and try to accept the draft
              {
@@ -2666,7 +2677,7 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..605256ab7287419c1a92115610de77fa
                  GGML_ASSERT(slot.spec_draft_q.empty() || (slot.spec_draft_q.size() == slot.spec_draft.size()));
                  const auto & synth_probs = common_speculative_get_synth_probs(spec.get());
  
-@@ -5368,12 +5648,9 @@ private:
+@@ -5368,12 +5652,9 @@ private:
  
                  GGML_ASSERT(accepted.size() >= 1);
  
@@ -2681,7 +2692,7 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..605256ab7287419c1a92115610de77fa
  
                  // check for partial draft acceptance
                  if (n_rollback > 0) {
-@@ -5409,6 +5686,11 @@ private:
+@@ -5409,6 +5690,11 @@ private:
                      SLT_INF(slot, "accepted %2zu/%2zu draft tokens\n", accepted.size() - 1, n_draft);
                  }
  
@@ -2693,7 +2704,7 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..605256ab7287419c1a92115610de77fa
                  common_speculative_accept(spec.get(), slot.id, accepted.size() - 1);
  
                  slot.spec_draft = std::move(accepted);
-@@ -5460,6 +5742,28 @@ private:
+@@ -5460,6 +5746,28 @@ private:
                  slot.stats.n_gen += 1;
  
                  if (!process_token(result, slot)) {
@@ -2722,7 +2733,7 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..605256ab7287419c1a92115610de77fa
                      slot.print_timings();
                      send_final_response(slot);
                      slot.release();
-@@ -5468,6 +5772,7 @@ private:
+@@ -5468,6 +5776,7 @@ private:
                  }
              }
  
@@ -2730,3 +2741,43 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..605256ab7287419c1a92115610de77fa
              slot.print_timings_tg();
  
              SLT_DBG(slot, "accepted %d/%d draft tokens, new n_tokens = %d\n", (int) n_accepted, (int) n_draft, slot.prompt.n_tokens());
+@@ -5814,6 +6123,39 @@ std::unique_ptr<server_res_generator> server_routes::handle_completions_impl(
+             task.params.oaicompat_cmpl_id = completion_id;
+             task.params.oaicompat_model   = meta->model_name;
+ 
++            // A raw one-line reply can otherwise turn into a Muse chat sequence:
++            // <|eom|><|start|>assistant ... . Keep the real EOS/EOT tokens and
++            // use the normal target sampler and stop handling, including for drafts.
++            auto & sampling = task.params.sampling;
++            auto & stops = task.params.antiprompt;
++            const std::string start = "<|start|>";
++            const std::string eom = "<|eom|>";
++            const auto has_stop = [&](const std::string & s) {
++                return std::find(stops.begin(), stops.end(), s) != stops.end();
++            };
++            if (ctx_server.uses_b390_profile() && type == SERVER_TASK_TYPE_COMPLETION &&
++                    res_type == TASK_RESPONSE_TYPE_NONE && !params.special && prompt.is_string() &&
++                    sampling.temp == 0 && !sampling.backend_sampling && !sampling.ignore_eos &&
++                    sampling.n_probs == 0 && sampling.logit_bias.empty() &&
++                    common_grammar_value(sampling.grammar).empty() &&
++                    has_stop("\n") && !has_stop(start) && !has_stop(eom)) {
++                const auto text = prompt.get<std::string>();
++                const auto marker = [&](const std::string & piece) -> llama_token {
++                    const auto ids = common_tokenize(ctx_server.vocab, piece, false, true);
++                    if (ids.size() != 1 || piece != llama_vocab_get_text(ctx_server.vocab, ids[0]) ||
++                            llama_vocab_is_eog(ctx_server.vocab, ids[0]) ||
++                            sampling.preserved_tokens.count(ids[0]) || text.find(piece) != std::string::npos) {
++                        return LLAMA_TOKEN_NULL;
++                    }
++                    return ids[0];
++                };
++                const llama_token end_message = marker(eom);
++                if (end_message != LLAMA_TOKEN_NULL && marker(start) != LLAMA_TOKEN_NULL) {
++                    sampling.logit_bias.push_back({end_message, -INFINITY});
++                    stops.push_back(start);
++                }
++            }
++
+             // prepare child tasks
+             if (task.params.n_cmpl > 1) {
+                 int n_children = task.params.n_cmpl - 1;

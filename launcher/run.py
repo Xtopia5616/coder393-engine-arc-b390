@@ -25,6 +25,8 @@ HOST = "127.0.0.1"
 PORT = 8093
 CONTEXTS = (8192, 16384, 32768, 65536, 131072)
 PROFILE_PREFIXES = ("CODER_", "GGML_VK_")
+RUNTIME_LIBS = ("llama-server-impl.dll", "llama-common.dll", "llama.dll", "ggml.dll",
+                "ggml-base.dll", "ggml-cpu.dll", "ggml-vulkan.dll", "mtmd.dll")
 
 
 def version() -> str:
@@ -71,10 +73,11 @@ def command(port=PORT, *, context=CONTEXTS[-1], server=SERVER, model=MODEL, draf
     return cmd, env
 
 
-def validate_files(cmd):
+def validate_files(cmd, *, full=False):
     server = Path(cmd[0])
     models = [Path(cmd[cmd.index(k) + 1]) for k in ("-m", "-md")]
-    for path in (server, server.with_name("ggml-vulkan.dll"), *models):
+    libraries = RUNTIME_LIBS if full else ("ggml-vulkan.dll",)
+    for path in (server, *(server.with_name(name) for name in libraries), *models):
         if not path.is_file():
             raise FileNotFoundError(f"Missing file: {path}")
     for path in models:
@@ -154,9 +157,10 @@ def main(argv=None):
             print(subprocess.list2cmdline(cmd))
             print(json.dumps({k: v for k, v in env.items() if k.startswith(PROFILE_PREFIXES)}, indent=2))
             return 0
-        validate_files(cmd)
+        validate_files(cmd, full=check)
         if check:
-            print("Server, Vulkan DLL and both GGUF headers found.")
+            print("Server, eight runtime DLLs and both GGUF headers found.")
+            print("Run scripts/models.py for SHA-256 verification. This check does not test GPU dispatch.")
             return 0
         return run_service(cmd, env)
     except MemoryError as exc:

@@ -8,6 +8,7 @@ from urllib.request import ProxyHandler, Request, build_opener
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8093)
+    parser.add_argument("--expect-context", type=int, help="fail if the runtime window differs")
     args = parser.parse_args()
     if not 1 <= args.port <= 65535:
         parser.error("Invalid port")
@@ -25,6 +26,8 @@ def main():
         props = request("/props")
         context = props["default_generation_settings"]["n_ctx"]
         print(f"Server ready, context = {context}")
+        if args.expect_context is not None and context != args.expect_context:
+            raise ValueError(f"Expected context {args.expect_context}, got {context}")
         reply = request("/v1/chat/completions", {
             "messages": [{"role": "user", "content": "请计算 12 乘以 8，只输出结果的阿拉伯数字。"}],
             "temperature": 0, "max_tokens": 384, "seed": 42, "cache_prompt": False,

@@ -1,0 +1,61 @@
+{
+  "profile": "b390",
+  "rows": [
+    {
+      "name": "key0",
+      "method": "completion",
+      "stop": "limit",
+      "output": "02e9731222db44ee48e53a8c829861e7a9ce679076f74175465af43a10c19423",
+      "ok": false,
+      "has_reference": true,
+      "marker": 5
+    },
+    {
+      "name": "key1",
+      "method": "completion",
+      "stop": "eos",
+      "output": "4ef0e950e1627b8057a550f61e99b752a3a02c3f5612f8253359548d30e4e75c",
+      "ok": false,
+      "has_reference": true,
+      "marker": 0
+    },
+    {
+      "name": "key2",
+      "method": "completion",
+      "stop": "eos",
+      "output": "b8edcd9be762e4a41fe4d85471dc1109ad1555f1306efbb18077deeeef5ef469",
+      "ok": false,
+      "has_reference": true,
+      "marker": 5
+    },
+    {
+      "name": "key3",
+      "method": "completion",
+      "stop": "eos",
+      "output": "5d2ab6d37b90407ff06e1255caeb0b71dea6b4b238df5860525c9b69f36376f1",
+      "ok": false,
+      "has_reference": true,
+      "marker": 5
+    },
+    {
+      "name": "audio_upload",
+      "method": "completion",
+      "stop": "limit",
+      "output": "bcf188b11185fd2362ca044be9d972ffa862a5890a7d6cf387c47909285527f2",
+      "ok": false,
+      "has_reference": true,
+      "marker": 203
+    },
+    {
+      "name": "audio_upload",
+      "method": "extra_stop",
+      "stop": "word",
+      "output": "7019f63f1ae456f74c7c77e5f2f55779c9da0c041c10857fc60ffea6c34c8f71",
+      "ok": true,
+      "has_reference": true,
+      "marker": -1
+    }
+  ],
+  "ready_s": 19.187,
+  "ctx": 32768
+}

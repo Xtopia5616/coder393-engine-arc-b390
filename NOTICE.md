@@ -11,4 +11,4 @@
 
 The root license applies only to original work the contributors can license. It does not replace licenses for existing upstream material or independently distributed dependencies. The two GGUF files, the upstream source tree, build toolchain, Shaderc dependencies and compiled runtime are obtained or built separately. When redistributing a build, check the licenses and notices for the components actually included.
 
-For the integration boundaries, see [engine/README.md](engine/README.md). For exact model revisions and checksums, see [docs/models.md](docs/models.md).
+See [credits and measurements](docs/credits.md) for the upstream model, quantization, research and runtime contributions. Please also review the [Meta Muse Usage Policy](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B/blob/main/USAGE_POLICY.md) referenced by the model publisher. For integration boundaries, see [engine/README.md](engine/README.md). For model revisions and checksums, see [docs/models.md](docs/models.md).

@@ -18,6 +18,8 @@
 *.log
 *.jsonl
 *.trace
+*.partial
+/bench-runs/
 *.pem
 *.key
 *.env

@@ -1,0 +1,63 @@
+{
+  "profile": "stock3",
+  "rows": [
+    {
+      "name": "key0",
+      "method": "chat",
+      "stop": "stop",
+      "wall_ms": 32650.24,
+      "request": "03df4b35bb26a255e52215282e1f37bcd6f3b32f88a3425d5a03b7629e467e3c",
+      "prompt": 9658,
+      "cached": 0,
+      "n": 49,
+      "pp_ms": 28196.323,
+      "decode_ms": 4412.097,
+      "ok": true,
+      "output": "26daf00f80ffffc8536d5ba00c615b6538ffa8e1027afb61e19b8abfa80b443a"
+    },
+    {
+      "name": "key1",
+      "method": "chat",
+      "stop": "stop",
+      "wall_ms": 5233.22,
+      "request": "2c4d09e3b9fd4fb864d5f28417058eeef5406ea9080dc796bd3a84b0c6eb3cb5",
+      "prompt": 10,
+      "cached": 9648,
+      "n": 49,
+      "pp_ms": 767.805,
+      "decode_ms": 4423.867,
+      "ok": true,
+      "output": "3bad3d505ffc4584ca38e045e126e70e4d0a47069e813cad274f42f125e4b3bd"
+    },
+    {
+      "name": "key2",
+      "method": "chat",
+      "stop": "stop",
+      "wall_ms": 4324.75,
+      "request": "c57148847395af1111f9f6e2886be75d1db1cef30be3d493a39ce784a22ffa35",
+      "prompt": 10,
+      "cached": 9648,
+      "n": 46,
+      "pp_ms": 497.215,
+      "decode_ms": 3803.752,
+      "ok": true,
+      "output": "490a17ea97be111a2ccc522774b564e95870c98ea88155707cff335724475608"
+    },
+    {
+      "name": "key3",
+      "method": "chat",
+      "stop": "stop",
+      "wall_ms": 4336.93,
+      "request": "84e71164d4e230a428311f171215881c4188deb673c0039c717ab779065b4fe6",
+      "prompt": 16,
+      "cached": 9645,
+      "n": 43,
+      "pp_ms": 741.835,
+      "decode_ms": 3551.768,
+      "ok": true,
+      "output": "26daf00f80ffffc8536d5ba00c615b6538ffa8e1027afb61e19b8abfa80b443a"
+    }
+  ],
+  "ready_s": 15.962,
+  "ctx": 32768
+}
