@@ -1,0 +1,44 @@
+# Coder393 on Intel Arc B390 · 推理后端
+
+这里提供 Windows x64 的 C++、GLSL 源码与构建脚本。公开版沿用本地封板的推理策略。内部的 `v33` 至 `v55` 是历史实现标识，便于核对调度、日志与校准参数。项目版本见 [VERSION](../VERSION)。
+
+## 从源码构建
+
+在仓库根目录使用 PowerShell 7.2 或更高版本。安装 Git、Python 3、CMake 3.22.1 或更高版本、Ninja、Visual Studio 的“使用 C++ 的桌面开发”工作负载和 Windows x64 Vulkan SDK。Visual Studio 附带的 Ninja 可以直接使用。建议在较短的工作目录下构建，以免嵌套依赖的文件名超出 Windows 路径上限。
+
+```powershell
+pwsh -NoProfile -File .\engine\build.ps1 -Jobs 4
+```
+
+脚本会从 [ggml-org/llama.cpp 的 b13681 版本](https://github.com/ggml-org/llama.cpp/tree/1d113fe07aaf9ab8cd2348b386df10c6df711374) 获取源码，核对提交号 `1d113fe07aaf9ab8cd2348b386df10c6df711374`，应用 [补丁](llama.cpp.patch)，再复制 [新增源码](src)。首次构建需要联网。上游 CMake 按[固定版本与文件摘要](https://github.com/ggml-org/llama.cpp/blob/1d113fe07aaf9ab8cd2348b386df10c6df711374/ggml/src/ggml-vulkan/cmake/shaderc/sources.json)获取并编译 Shaderc、glslang 和 SPIRV-Tools 等依赖。项目自带的生成器使用 Shaderc API，无需单独执行 `glslc`。
+
+脚本自动查找 MSVC x64 工具链，使用 Ninja 和 CMake Release 构建服务器、Vulkan 和 AVX2 CPU 后端，将服务器与八个 DLL 复制到 `runtime/`，最后执行 `llama-server.exe --version`。构建前请退出正在使用该输出目录的服务。构建过程不下载或加载模型。程序打印的上游构建号可能与这里的项目版本不同。
+
+| 参数 | 用途 |
+|---|---|
+| `-PrepareOnly` | 只生成 `build/llama.cpp`，适合检查补丁 |
+| `-ConfigureOnly` | 完成 CMake 配置，尚未开始编译 |
+| `-WorkDir .\build\check` | 自定义工作目录，源码和构建文件分别放进其 `llama.cpp` 与 `cmake` 子目录 |
+| `-RuntimeDir .\runtime\check` | 自定义程序输出目录 |
+| `-Jobs 2` | 限制并行编译任务数量，减轻内存压力 |
+
+可以重复调用。若已有源码的提交号、补丁或新增文件与本次构建冲突，脚本会停止。选择另一个 `-WorkDir` 可以保留原有工作树。
+
+## 复用已有依赖
+
+已有兼容的 Vulkan 头文件和 x64 导入库时，可用 `-VulkanInclude` 和 `-VulkanLibrary` 指定路径。若已有匹配的 MSVC Release 版 Shaderc 静态库，`-ShadercRoot` 可指向上游编译产生的 `vk-shaderc` 目录。该目录应含 `include/shaderc/shaderc.h`、SPIR-V 依赖头文件与 `lib/Release/shaderc_combined.lib`。三个选项可独立使用。以下为示例路径。
+
+```powershell
+pwsh -NoProfile -File .\engine\build.ps1 -Jobs 4 `
+  -VulkanInclude .\deps\vulkan\include `
+  -VulkanLibrary .\deps\vulkan\lib\vulkan-1.lib `
+  -ShadercRoot .\deps\vk-shaderc
+```
+
+## 源码范围
+
+- [服务策略](src/tools/server)和[候选选择](src/common)与补丁中的 DFlash2、采样及上下文改动配套使用。校准和切换由仓库的启动器完成。
+- [Vulkan 实现](src/ggml/src/ggml-vulkan/b390)包括管线缓存、算子调度、18 组生成器及其 GLSL 输入。构建时生成 SPIR-V 头文件，仓库不携带生成的二进制数据。
+- 本地封板采用独立构建的 Vulkan DLL 和多种历史 CPU DLL。这里把服务与 Vulkan 合并到同一源码树，从源码生成一个 AVX2 CPU 后端。未启用的 OpenVINO NPU 试验模块以及本地硬编码路径已移除。硬件、驱动和工具链差异可能影响生成速度与输出。
+
+本仓库的原创改动按 [MITNC-1.1](../LICENSE) 提供可查看源码的授权。上游 llama.cpp 及补丁所含上游原文保留 [MIT 许可](../licenses/llama.cpp.txt)。构建时单独取得的第三方依赖各自保留原有许可。
