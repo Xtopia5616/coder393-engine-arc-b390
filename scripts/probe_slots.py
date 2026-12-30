@@ -40,6 +40,66 @@ def validate(payloads, replies):
     return results
 
 
+def prefix_probe(base, slots):
+    """An exact prompt prefix and its continuation must share while both are live."""
+    check(slots in (2, 4), "Prefix probe requires 2 or 4 slots")
+    size = 1536
+    batches = []
+    # Vary the first tokens so the second array cannot reuse the first. A
+    # four-slot array also tests an identical waiter and two split points.
+    for text, lengths in [
+        ("Prefix trial A, an empty bridge. ", [size, size+19, size, size-11]),
+        ("倒序测试，暖色的秋天。", [size+19, size, size-17, size+19]),
+    ]:
+        part = post(base, "/tokenize", dict(content=text, add_special=False))["tokens"]
+        check(part, "Empty tokenization")
+        prompts = [(part * (n//len(part)+1))[:n] for n in lengths[:slots]]
+        replies = post(base, "/completion", dict(prompt=prompts, cache_prompt=True, n_predict=1,
+                                                  temperature=0, seed=42, stream=False))
+        check(isinstance(replies, list) and len(replies) == slots, "Dropped a prefix response")
+        check(sorted(r["id_slot"] for r in replies) == list(range(slots)), "Expected distinct slots")
+        rows = []
+        for prompt, reply in zip(prompts, replies):
+            tm = reply["timings"]
+            cached, count = tm["cache_n"], tm["prompt_n"]
+            check(not reply.get("truncated") and tm["predicted_n"] == 1, "Truncated prefix response")
+            check(cached >= 0 and count > 0 and cached + count == len(prompt), "Incorrect prefix length")
+            rows.append(dict(slot=reply["id_slot"], total=len(prompt), cached=cached, prompt=count))
+        # Accept any physical scheduling order. Only one prompt may need a
+        # full prefill. All others share at least the shortest prompt minus one.
+        threshold = min(map(len, prompts))-1
+        cold = sum(row["cached"] < threshold for row in rows)
+        batches.append(dict(rows=rows, threshold=threshold, cold=cold, ok=cold == 1))
+    return dict(batches=batches, ok=all(batch["ok"] for batch in batches))
+
+
+def growth_probe(base, slots):
+    """Pinned, independent histories. Extend one turn at a time across SWA=2048."""
+    lengths = (192, 384, 1024, 1536, 2047, 2048, 2049, 2210, 2816)
+    streams = []
+    for slot in range(slots):
+        # Distinct leading tokens, no shared BOS and no common donor. The one
+        # predicted token has not been decoded into the KV when generation ends.
+        text = f"{slot} local reader: checking the next item in series {slot}.\n"
+        chunk = post(base, "/tokenize", dict(content=text, add_special=False))["tokens"]
+        check(chunk, "Empty growth test stream")
+        streams.append(chunk * (lengths[-1]//len(chunk)+1))
+    check(len({seq[0] for seq in streams}) == slots, "Histories share a leading token")
+    previous = 0
+    batches = []
+    for length in lengths:
+        requests = [dict(id_slot=i, prompt=seq[:length], seed=42, temperature=0, stream=False,
+                         n_predict=1, cache_prompt=True) for i, seq in enumerate(streams)]
+        rows = validate(requests, together(base, requests))
+        for row in rows:
+            check(row["prompt"] > 0 and row["cached"] + row["prompt"] == length,
+                  "Unexpected growth prompt length")
+            row["ok"] = row["cached"] == previous
+        batches.append(dict(length=length, expected_cached=previous, rows=rows))
+        previous = length
+    return dict(batches=batches, ok=all(row["ok"] for b in batches for row in b["rows"]))
+
+
 def probe(base, slots, context, source, *, boundary=False):
     common = dict(seed=42,temperature=0,stream=False,cache_prompt=True)
     # Include asymmetric tails at all transitions of the DFlash2 width policy.

@@ -20,7 +20,8 @@ APP_FILES = (
     "launcher/__init__.py", "launcher/ram_guard.py", "launcher/run.py", "launcher/profile.json",
     "scripts/models.py", "scripts/smoke.py", "scripts/check_lines.py",
     "scripts/compare.py", "scripts/workloads.py", "scripts/prefill.py",
-    "scripts/concurrency.py", "scripts/report_parallel.py", "scripts/probe_slots.py", "scripts/disk_reuse.py",
+    "scripts/concurrency.py", "scripts/report_parallel.py", "scripts/probe_slots.py",
+    "scripts/peer_isolation.py", "scripts/disk_reuse.py",
 )
 WINDOWS_FILES = (
     "start.cmd", "download-models.cmd", "start-spellbreak.cmd", "download-spellbreak.cmd",

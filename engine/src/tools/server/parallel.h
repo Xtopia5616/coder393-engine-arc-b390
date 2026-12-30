@@ -8,11 +8,26 @@ inline bool parallel_profile(int slots, const char * requested) {
     return (slots == 2 || slots == 4) && requested && requested[0] == '0'+slots && requested[1] == '\0';
 }
 
+// Both requests must still be in prefill at the hand-off. In particular,
+// an entire prompt may be the beginning of a longer chat continuation.
+// At source.size() its live state will already be DONE_PROMPT.
+inline int donor_split(int common, int source, int receiver) {
+    const int length = std::min(source, receiver);
+    return length > 1 ? std::max(0, std::min(common, length - 1)) : 0;
+}
+
 // A restored donor must stop exactly at the next shared boundary. Recompute
 // one token if the cached prefix reaches or crosses it. SWA checkpoint
 // selection then sees the actual starting position, not the original LCP.
 inline int donor_past(int cached, int split) {
     return split > 0 ? std::min(cached, split - 1) : cached;
+}
+
+// Text only, with partial removal and without context shifting or chunk
+// reuse. A sequence that fits entirely inside the SWA window and still has
+// both endpoints cannot have evicted a required prefix through sliding.
+inline bool full_window(int swa, int tokens, int first, int last) {
+    return swa == 2048 && tokens > 0 && tokens <= swa && first == 0 && last == tokens - 1;
 }
 
 // Only compact the RAM representation of near-identical long prompts. This

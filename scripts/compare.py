@@ -125,7 +125,7 @@ def service(cmd, env, log, info):
 def payload_for(case):
     _, group, prompt, _, limit, stops = case
     payload = dict(prompt=prompt, n_predict=limit, seed=42, temperature=0, stop=stops,
-                   stream=True, cache_prompt=group in ("prefill", "follow"))
+                   stream=True, cache_prompt=group in ("prefill", "follow", "history"))
     return json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()
 
 
@@ -161,8 +161,12 @@ def measure(client, base, case, *, preview=False, capture=None, allow_empty=Fals
     proposed = int(tm.get("draft_n", 0))
     check(0 < n <= limit and (tm["predicted_ms"] > 0 or allow_empty and n == 1), f"{name}: token budget or timing")
     check(0 <= accepted <= proposed, f"{name}: acceptance")
+    scorer = name.removeprefix("work-") if group == "history" else name
+    # Keep fixed labels only. Never archive arbitrary server text in a scorecard.
+    markers = {"\n": "newline", "<|start|>": "template-start", "": None, None: None}
     return dict(name=name, group=group, request=digest(data), output=digest(answer.encode()),
-                ok=correct(name, answer, expected) if answer else False, stop=final.get("stop_type"), n=n, limit=limit,
+                ok=correct(scorer, answer, expected) if answer else False, stop=final.get("stop_type"), n=n, limit=limit,
+                stop_marker=markers.get(final.get("stopping_word"), "other"),
                 cached=tm["cache_n"], prompt=tm["prompt_n"], pp_ms=round(tm["prompt_ms"], 3),
                 decode_ms=round(tm["predicted_ms"], 3), first_ms=round((first-start)*1000, 2) if first else None,
                 wall_ms=round(wall*1000, 2), accepted=accepted, proposed=proposed)

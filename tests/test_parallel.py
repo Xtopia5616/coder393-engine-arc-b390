@@ -13,7 +13,113 @@ from unittest.mock import Mock, patch
 
 from launcher import run, ram_guard
 from scripts import concurrency as bench
-from scripts import compare, probe_slots, report_parallel, disk_reuse
+from scripts import compare, probe_slots, report_parallel, disk_reuse, peer_isolation
+
+
+class PeerTest(unittest.TestCase):
+    def test_concurrent_history_preserves_short_goals_and_caches_independent_inputs(self):
+        self.assertEqual(bench.GROUPS["work2"], bench.GROUPS["work4"][:2])
+        roots = set()
+        for name, original in zip(bench.GROUPS["work4"], bench.GROUPS["four"]):
+            item, short = bench.CASES[name], bench.CASES[original]
+            self.assertEqual(name, "work-"+original)
+            self.assertTrue(item[2].endswith(short[2]))
+            self.assertEqual(item[3:], short[3:])
+            self.assertEqual(item[2].count("  PASS  "), 256)
+            self.assertTrue(json.loads(compare.payload_for(item))["cache_prompt"])
+            self.assertFalse(json.loads(compare.payload_for(short))["cache_prompt"])
+            roots.add(item[2].split(" ")[0])
+        self.assertEqual(len(roots), 4)
+
+    def test_growth_probe_catches_recomputation_of_independent_histories(self):
+        def tokenize(base, path, body):
+            return dict(tokens=[int(body["content"][0]), 42])
+        def simulate(fail):
+            previous = 0
+            def reply(base, requests):
+                nonlocal previous
+                length = len(requests[0]["prompt"])
+                rows = []
+                for i, req in enumerate(requests):
+                    cached = 0 if fail and length == 2048 and i == 1 else previous
+                    rows.append(dict(id_slot=i, content="ok", stop_type="limit",
+                        timings=dict(predicted_n=1, cache_n=cached, prompt_n=length-cached)))
+                previous = length
+                return rows
+            with patch.object(probe_slots, "post", side_effect=tokenize), \
+                    patch.object(probe_slots, "together", side_effect=reply):
+                return probe_slots.growth_probe("test", 4)
+        self.assertTrue(simulate(False)["ok"])
+        self.assertFalse(simulate(True)["ok"])
+
+    def test_prefix_probe_requires_the_other_requests_to_reuse_the_prefix(self):
+        def simulate(broken):
+            def post(_base, path, body):
+                if path == "/tokenize":
+                    return dict(tokens=[1, 2, 3])
+                rows = []
+                for i, ids in enumerate(body["prompt"]):
+                    n = 0 if i == 0 or (broken and i == 1) else min(len(ids), len(body["prompt"][0]))-1
+                    rows.append(dict(id_slot=i, timings=dict(predicted_n=1, cache_n=n, prompt_n=len(ids)-n)))
+                return rows
+            with patch.object(probe_slots, "post", side_effect=post):
+                return probe_slots.prefix_probe("test", 4)
+        self.assertTrue(simulate(False)["ok"])
+        self.assertFalse(simulate(True)["ok"])
+
+    def test_long_chat_history_never_prefills_the_new_answer(self):
+        for name in ("chat-key2", "chat-key3"):
+            history = bench.conversation(name)
+            self.assertEqual([msg["role"] for msg in history], ["user", "assistant", "user"])
+            wanted = bench.CHAT[name][1]
+            self.assertNotEqual(history[1]["content"], wanted)
+            self.assertNotIn(wanted, history[2]["content"])
+            self.assertIn(wanted, history[0]["content"])
+            self.assertLess(len(history[2]["content"]), 36)
+
+    @staticmethod
+    def samples():
+        return [dict(case="focus", input="target", slot=slot, lengths=[12, 6] if slot == 0 else [6, 12],
+                     peers=p, top=[[n, -n - 0.4*slot] for n in range(6)])
+                for slot in range(2) for p in ("one", "two", "three")]
+
+    def test_compare_only_at_same_slot_and_with_same_shape(self):
+        samples = self.samples()
+        verdict = peer_isolation.compare_peers(samples, ["focus"], 2)
+        self.assertTrue(verdict["ok"])
+        self.assertEqual([row["spread"] for row in verdict["groups"]], [0, 0])
+        samples[-1]["lengths"] = [5, 12]
+        self.assertEqual(peer_isolation.compare_peers(samples, ["focus"], 2)["missing"], [["focus", 1]])
+
+    def test_neighbour_affects_scores_or_rank(self):
+        for col, changed in ((0, 9), (1, -5.02)):
+            samples = self.samples()
+            samples[0]["top"][-1][col] = changed
+            report = peer_isolation.compare_peers(samples, ["focus"], 2)
+            self.assertFalse(report["ok"])
+            self.assertFalse(report["groups"][0]["ok"])
+
+    def test_decode_coverage_requires_an_identical_visible_first_token(self):
+        prefills = self.samples()
+        decode = [dict(s, step=1, input="target+1", lengths=[n+1 for n in s["lengths"]])
+                  for s in self.samples()]
+        def verdict():
+            return peer_isolation.compare_peers(prefills + decode, ["focus"], 2, steps=2)
+        self.assertTrue(verdict()["ok"])
+        decode[0]["input"] = "target+2"
+        self.assertEqual(verdict()["missing"], [["focus", 0]])
+        decode[0]["input"] = "target+1"
+        decode[0]["top"][3][1] -= 0.05
+        self.assertFalse(verdict()["ok"])
+        self.assertTrue(all(row["ok"] for row in verdict()["groups"] if row["step"] == 0))
+
+    def test_duplicate_neighbours_do_not_give_coverage(self):
+        samples = self.samples()
+        samples[-1]["peers"] = samples[-2]["peers"]
+        self.assertFalse(peer_isolation.compare_peers(samples, ["focus"], 2)["ok"])
+        samples[-1]["top"][0][1] = float("nan")
+        with self.assertRaises(ValueError):
+            peer_isolation.compare_peers(samples, ["focus"], 2)
 
 
 class ParallelProfileTests(unittest.TestCase):
@@ -195,6 +301,18 @@ class ConcurrentMeasurementTests(unittest.TestCase):
         self.assertEqual(summary["last_first_ms"], 600)
         self.assertEqual(summary["wall_s"], 3)
 
+    def test_supplemental_checks_cannot_be_silently_lost(self):
+        run = self.example()
+        run["cancellation"] = dict(donor_ended_early=True, peer=dict(ok=True), reused=dict(failed=[]))
+        run["peers"] = run["probe"] = run["hot_cache"] = run["prefix_probe"] = run["growth"] = dict(ok=True)
+        self.assertTrue(report_parallel.compare([run])["ok"])
+        for key in ("probe", "hot_cache", "peers", "prefix_probe", "growth", "cancellation"):
+            result = report_parallel.compare([{**run, key:dict(ok=False)}])
+            self.assertFalse(result["ok"])
+            self.assertFalse(result["runs"][0]["checks"][key])
+            self.assertEqual(result["runs"][0]["checked"], 3)
+            self.assertEqual(result["runs"][0]["ungraded"], 3)
+
     def test_report_rejects_unpaired_and_unfinished_runs(self):
         a, b = self.example(1), self.example(4)
         b["batches"][0]["rows"][1]["request"] = "changed"
@@ -227,6 +345,8 @@ class ConcurrentMeasurementTests(unittest.TestCase):
         self.assertEqual(cmd[cmd.index("--spec-draft-n-max")+1],"4")
         with self.assertRaisesRegex(ValueError, "sharing"):
             bench.params(bench.parser().parse_args(base+["--no-share","--cancel-test"]), 8765)
+        with self.assertRaisesRegex(ValueError, "sharing"):
+            bench.params(bench.parser().parse_args(base+["--no-share","--prefix-test"]), 8765)
 
     def test_empty_stop_is_a_failure_not_a_fast_success(self):
         case = bench.CASES["ticket0"]

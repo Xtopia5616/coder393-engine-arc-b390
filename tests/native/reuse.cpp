@@ -102,6 +102,25 @@ static void run(const std::string & name) {
         REQUIRE(!b390::parallel_profile(3, "3"));
         REQUIRE(b390::parallel_profile(2, "2"));
         REQUIRE(b390::parallel_profile(4, "4"));
+    } else if (name == "full_window") {
+        REQUIRE(b390::full_window(2048, 1535, 0, 1534));
+        REQUIRE(b390::full_window(2048, 2048, 0, 2047));
+        REQUIRE(!b390::full_window(2048, 2049, 0, 2048));
+        REQUIRE(!b390::full_window(2048, 80, 1, 79));
+        REQUIRE(!b390::full_window(2048, 80, 0, 78));
+        REQUIRE(!b390::full_window(2048, 80, 0, 81));
+        REQUIRE(!b390::full_window(2048, 0, 0, -1));
+        REQUIRE(!b390::full_window(0, 12, 0, 11));
+        REQUIRE(!b390::full_window(4096, 12, 0, 11));
+    } else if (name == "donor_split") {
+        REQUIRE(b390::donor_split(9656, 9656, 9676) == 9655);
+        REQUIRE(b390::donor_split(9656, 9676, 9656) == 9655);
+        REQUIRE(b390::donor_split(9656, 9656, 9656) == 9655);
+        REQUIRE(b390::donor_split(9630, 9656, 9676) == 9630);
+        REQUIRE(b390::donor_split(0, 0, 7) == 0);
+        REQUIRE(b390::donor_split(1, 25, 1) == 0);
+        REQUIRE(b390::donor_split(1, 1, 25) == 0);
+        REQUIRE(b390::donor_split(0, 9, 12) == 0);
     } else if (name == "donor_restore") {
         REQUIRE(b390::donor_past(0, 500) == 0);
         REQUIRE(b390::donor_past(9000, -1) == 9000);

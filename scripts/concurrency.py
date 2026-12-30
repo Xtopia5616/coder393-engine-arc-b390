@@ -17,9 +17,22 @@ sys.path.insert(0, str(ROOT))
 from launcher import run
 from scripts.compare import binary_id, check, check_idle, clock, digest, measure, payload_for, service
 from scripts.workloads import tasks
-from scripts.probe_slots import probe
+from scripts.probe_slots import probe, prefix_probe, growth_probe
+from scripts.peer_isolation import probe as probe_peers
 
 CASES = {case[0]: case for case in tasks()}
+# Four unrelated workspaces. Keep the same editing instructions, generation
+# budgets and strict scorers as the short tasks. Each client carries its own
+# replayable test history. Compare cold and warm requests separately.
+for i, (project, name) in enumerate(zip(("billing", "files", "market", "podcast"),
+                                       ("invoice", "lock", "market", "audio_upload"))):
+    _, _, prompt, expected, limit, stops = CASES[name]
+    history = "".join(
+        f"{project}/tests/part_{(j * 17 + i) % 97:02d}/case_{j:03d}  PASS  {(j*23+i)%131:03d} ms\n"
+        for j in range(256))
+    full = f"{project} · Earlier test log:\n{history}\nCurrent task:\n{prompt}"
+    key = "work-" + name
+    CASES[key] = (key, "history", full, expected, limit, stops)
 COMMON = "请读完这份清单。验收码在末尾，只需要输出五位数字。" + "".join(
     f"\n第{n:03d}批零件按标准入库，仓位已核对。" for n in range(210))
 for i, code in enumerate(("63817", "17429", "40952", "89613")):
@@ -35,10 +48,15 @@ GROUPS = {
     "edit": ("market", "audio_upload"),
     "generate": ("index", "new_python"),
     "four": ("invoice", "lock", "market", "audio_upload"),
+    "work2": ("work-invoice", "work-lock"),
+    "work4": ("work-invoice", "work-lock", "work-market", "work-audio_upload"),
     "mixed": ("index", "english", "new_python", "daily"),
     "long": ("key0", "key1"),
     "follow": ("key2", "key3"),
     "chat": ("east", "west"),
+    "chat-long": ("chat-key0", "chat-key1"),
+    "chat-follow": ("chat-key2", "chat-key3"),
+    "chat-four": ("chat-key0", "chat-key1", "chat-key2", "chat-key3"),
     "isolate": ("ticket0", "ticket1"),
     "isolate4": ("ticket0", "ticket1", "ticket2", "ticket3"),
     "prefix": ("prefix0", "prefix1"),
@@ -49,12 +67,26 @@ CHAT = {
     "east": ("东区的验收码是43927，西区的验收码是62803。只写东区的五位验收码。", "43927"),
     "west": ("东区的验收码是43927，西区的验收码是62803。只写西区的五位验收码。", "62803"),
 }
+for i in range(4):
+    _, _, question, expected, *_ = CASES[f"key{i}"]
+    CHAT[f"chat-key{i}"] = (question.removesuffix("\n答案："), expected)
+
+
+def conversation(name):
+    """Two follow-ups contain a different previous question with its known answer."""
+    text = CHAT[name][0]
+    if name in ("chat-key2", "chat-key3"):
+        question, answer = CHAT["chat-key0" if name == "chat-key2" else "chat-key1"]
+        return [dict(role="user", content=question), dict(role="assistant", content=answer),
+                dict(role="user", content=text.rsplit("\n问题：", 1)[-1])]
+    return [dict(role="user", content=text)]
 
 
 def chat(client, base, name):
-    content, expected = CHAT[name]
-    body = json.dumps(dict(messages=[dict(role="user", content=content)], seed=42, cache_prompt=True,
-                           temperature=0, reasoning_effort="low", max_tokens=256, stream=True,
+    _, expected = CHAT[name]
+    limit = 512 if name.startswith("chat-key") else 256
+    body = json.dumps(dict(messages=conversation(name), seed=42, cache_prompt=True,
+                           temperature=0, reasoning_effort="low", max_tokens=limit, stream=True,
                            stream_options={"include_usage": True}), ensure_ascii=False).encode()
     req = Request(base + "/v1/chat/completions", data=body, headers={"Content-Type": "application/json"})
     start = clock()
@@ -171,6 +203,8 @@ def params(args, port):
         raise ValueError("Prefix sharing requires multiple adaptive slots and unified KV")
     if args.cancel_test and not args.share:
         raise ValueError("--cancel-test requires prefix sharing")
+    if args.prefix_test and (not args.share or args.context//args.slots < 2048):
+        raise ValueError("--prefix-test requires sharing and 2048 tokens per slot")
     if args.fixed:
         # Original multi-slot behaviour. Leave the Vulkan kernels and DFlash2 quantization identical.
         cmd[cmd.index("--spec-draft-n-max")+1] = str(args.fixed)
@@ -214,6 +248,8 @@ def execute(args):
     check_idle()
     check(not args.boundary or args.context//args.slots <= 8192, "Use --context 8192 for the boundary probe")
     check(not args.hot_test or args.context//args.slots >= 4096, "Hot cache test needs 4096 tokens per slot")
+    check(not (args.peer_test or args.peer_decode) or args.slots in (2, 4), "Peer tests require 2 or 4 slots")
+    check(not args.growth_test or args.context//args.slots >= 4096, "Growing histories need 4096 tokens per slot")
     check(len(set(args.groups)) == len(args.groups), "Duplicate groups")
     args.out.mkdir(exist_ok=True, parents=True)
     path = args.out / "run.json"
@@ -241,6 +277,15 @@ def execute(args):
     save()
     try:
         with service(cmd, env, args.out / "server.log", info) as (client, base):
+            if args.growth_test:
+                info["growth"] = growth_probe(base, args.slots)
+                save()
+                print("growing histories", info["growth"]["ok"], flush=True)
+            if args.prefix_test:
+                info["prefix_probe"] = prefix_probe(base, args.slots)
+                save()
+                print("prefix sharing", info["prefix_probe"]["ok"],
+                      [b["cold"] for b in info["prefix_probe"]["batches"]], flush=True)
             if args.cancel_test:
                 info["cancellation"] = cancellation(base, args.out / "server.log")
                 save()
@@ -259,10 +304,16 @@ def execute(args):
             if args.hot_test:
                 info["hot_cache"] = hot_cache(base)
                 print("hot cache", info["hot_cache"]["ok"], "misses", info["hot_cache"]["misses"], flush=True)
+            if args.peer_test or args.peer_decode:
+                cases = {name: CASES[name][2] for name in ("audio_upload", "invoice")}
+                peers = probe_peers(base, args.slots, cases, length=args.peer_length, decode=args.peer_decode)
+                info["peers"] = peers
+                print("masked peers", peers["ok"], "missing", peers["missing"], "spread",
+                      max(g["spread"] for g in peers["groups"]), flush=True)
         info["complete"] = True
     finally:
         save()
-    return int(not info.get("probe",{}).get("ok",True) or not info.get("hot_cache",{}).get("ok",True) or
+    return int(any(not info.get(key,{}).get("ok",True) for key in ("probe", "hot_cache", "peers", "prefix_probe", "growth")) or
                any(batch["failed"] for batch in info["batches"] if batch["repeat"] >= 0))
 
 
@@ -283,8 +334,13 @@ def parser():
     p.add_argument("--share", action=argparse.BooleanOptionalAction, help="enable exact common-prefix sharing")
     p.add_argument("--show-failures", action="store_true", help="show incorrect fixture completions locally")
     p.add_argument("--cancel-test", action="store_true", help="close a donor socket while a peer is waiting")
+    p.add_argument("--prefix-test", action="store_true", help="probe exact-prefix continuations in both orders")
+    p.add_argument("--growth-test", action="store_true", help="grow independent pinned histories across 2048 tokens")
     p.add_argument("--probe", action="store_true", help="pin per-slot requests and exercise short tail budgets")
     p.add_argument("--hot-test", action="store_true", help="check order-sensitive reuse under mixed prefix lengths")
+    p.add_argument("--peer-test", action="store_true", help="compare scores when changing only masked peers")
+    p.add_argument("--peer-decode", action="store_true", help="test both prefill and one incremental decode")
+    p.add_argument("--peer-length", type=int, choices=(67, 137, 513, 1023), help="peer length for --peer-test")
     p.add_argument("--boundary", action="store_true", help="also test a full slot and rejection of oversized prompts")
     p.add_argument("--reference-attention", action="store_true", help="use the upstream flash attention path")
     p.add_argument("--unified", action=argparse.BooleanOptionalAction)

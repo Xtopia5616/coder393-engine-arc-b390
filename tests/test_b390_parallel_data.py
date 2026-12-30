@@ -1,0 +1,55 @@
+"""Reproduce paired tables and guard their provenance without a live model."""
+import json
+from pathlib import Path
+import unittest
+
+from scripts import report_parallel
+from scripts.concurrency import GROUPS
+
+
+DATA = Path(__file__).resolve().parents[1] / "benchmarks" / "b390-parallel"
+ORDER = ["short", "code", "edit", "chat", "generate", "four", "mixed", "isolate4", "prefix4", "long", "follow"]
+
+
+class BenchmarkDataTests(unittest.TestCase):
+    def test_paired_reports(self):
+        expected = {
+            "rc1": ([72, 69, 71], [["key2"], ["key2"], []], [17.114, 13.677, 11.065]),
+            "rc2": ([72, 71, 72], [[], [], ["audio_upload"]], [16.203, 12.946, 10.597]),
+            "rc3": ([72, 70, 70], [[], [], ["key2"]], [16.306, 13.294, 10.066]),
+        }
+        for label, (passed, warm, four) in expected.items():
+            with self.subTest(label=label):
+                runs = [json.loads((DATA/label/f"slots-{n}.json").read_text(encoding="utf8")) for n in (1,2,4)]
+                if label != "rc1":
+                    self.assertEqual(runs[0]["files"], runs[1]["files"])
+                self.assertEqual(runs[1]["files"], runs[2]["files"])
+                report = report_parallel.compare(runs)
+                self.assertEqual(report["target"], "spellbreak")
+                self.assertEqual(report["total_ctx"], 131072)
+                for i, run in enumerate(report["runs"]):
+                    self.assertEqual(run["slots"], 2**i)
+                    self.assertEqual(run["repeats"], 3)
+                    self.assertEqual(run["warmup_failed"], warm[i])
+                    self.assertGreaterEqual(run["min_free_mib"], 256)
+                    groups = run["groups"]
+                    self.assertEqual(list(groups), ORDER)
+                    self.assertEqual(sum(row["passed"] for row in groups.values()), passed[i])
+                    self.assertEqual(sum(row["checked"] for row in groups.values()), 72)
+                    self.assertEqual(sum(row["ungraded"] for row in groups.values()), 18)
+                    self.assertEqual(round(groups["four"]["wall_s"],3), four[i])
+                    batches = runs[i]["batches"]
+                    self.assertEqual([(b["repeat"],b["group"]) for b in batches],
+                                     [(repeat,name) for repeat in (-1,0,1,2) for name in ORDER])
+                    for b in batches:
+                        self.assertEqual([r["name"] for r in b["rows"]], list(GROUPS[b["group"]]))
+                        self.assertAlmostEqual(max(r["end_ms"] for r in b["rows"])/1000,b["wall_s"],places=5)
+                        for r in b["rows"]:
+                            for field in ("request","output"):
+                                self.assertRegex(r[field],r"^[0-9a-f]{64}$")
+                            self.assertLessEqual(r["accepted"], r["proposed"])
+                            self.assertGreater(r["n"],0)
+
+
+if __name__ == "__main__":
+    unittest.main()

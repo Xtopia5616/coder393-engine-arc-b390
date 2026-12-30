@@ -38,7 +38,12 @@ def compare(runs):
             measured.add(batch["repeat"])
             groups.setdefault(batch["group"], []).append(batch)
         require(measured and measured == set(range(len(measured))), "Missing measured repeats")
-        result = dict(slots=run["slots"], runtime=run.get("runtime"), ctx=run["ctx"],
+        checks = {key: run[key].get("ok") is True for key in ("probe", "hot_cache", "peers", "prefix_probe", "growth") if key in run}
+        if "cancellation" in run:
+            cancel = run["cancellation"]
+            checks["cancellation"] = cancel.get("donor_ended_early") is True and \
+                cancel.get("peer", {}).get("ok") is True and cancel.get("reused", {}).get("failed") == []
+        result = dict(slots=run["slots"], runtime=run.get("runtime"), ctx=run["ctx"], checks=checks,
                       ready_s=run.get("ready_s"), min_free_mib=run.get("min_free_mib"),
                       repeats=len(measured), warmup_failed=warm_failures, groups={})
         for name, batches in groups.items():
@@ -60,7 +65,12 @@ def compare(runs):
                 last_first_ms=None if None in first else median(first),
                 cached=median(sum(r["cached"] for r in b["rows"]) for b in batches),
                 tokens=median(sum(r["n"] for r in b["rows"]) for b in batches))
+        groups = result["groups"].values()
+        for count in ("checked", "passed", "ungraded"):
+            result[count] = sum(row[count] for row in groups)
         output["runs"].append(result)
+    output["ok"] = all(run["checked"] == run["passed"] and all(run["checks"].values())
+                       for run in output["runs"])
     return output
 
 
@@ -74,6 +84,12 @@ def render(report):
             print(f'| {group} | {run["slots"]} | {row["clients"]} | {row["passed"]}/{row["checked"]} | '
                   f'{row["ungraded"]} | {row["wall_s"]:.3f} | {row["speedup"]:.2f}x | '
                   f'{row["sum_tps"]:.2f} | {round(first) if first is not None else "-"} |')
+    print()
+    for run in report["runs"]:
+        checks = " ".join(f"{key}={'PASS' if ok else 'FAIL'}" for key, ok in run["checks"].items())
+        warm = ", ".join(run["warmup_failed"]) or "none"
+        print(f'- {run["slots"]} slot(s), {run["passed"]}/{run["checked"]} passed, '
+              f'{run["ungraded"]} ungraded, warm-up failures {warm} {checks}'.rstrip())
 
 
 def main():
@@ -86,7 +102,7 @@ def main():
         print(json.dumps(report, indent=2, allow_nan=False))
     else:
         render(report)
-    return int(any(g["failed"] for run in report["runs"] for g in run["groups"].values()))
+    return int(not report["ok"])
 
 
 if __name__ == "__main__":

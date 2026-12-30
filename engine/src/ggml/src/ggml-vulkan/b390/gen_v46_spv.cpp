@@ -1077,8 +1077,7 @@ void main() {
         uint active_loc = 0u, kv_end = min(kv0 + BC, p.KV);
         if (kv0 + tid < kv_end) {
             uint c = kv0 + tid;
-            // Interleaved keys may only be visible to an interior query.
-            for (uint tq = 0u; tq < p.N_q; tq += (p.has_mask == 2u ? 1u : 64u)) {
+            for (uint tq = 0u; tq < p.N_q; tq += 64u) {
                 if (unpackHalf2x16(uint(mbuf.m[tq * p.m_nb1 + c])).x > -1e4) { active_loc = 1u; break; }
             }
             if (active_loc == 0u && p.N_q > 1u && unpackHalf2x16(uint(mbuf.m[(p.N_q - 1u) * p.m_nb1 + c])).x > -1e4) active_loc = 1u;

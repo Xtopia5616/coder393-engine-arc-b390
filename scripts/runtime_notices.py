@@ -26,6 +26,12 @@ def _extract(path: Path, pattern: str) -> bytes:
     return (match.group().strip() + "\n").encode("utf-8")
 
 
+def _vulkan_notice(path: Path) -> bytes:
+    # Both forms ship with Khronos headers. Preserve the exact declaration
+    # and only accept licenses covered by the Apache 2.0 text below.
+    return _extract(path, r"/\*[^/]*?Copyright[^/]*?SPDX-License-Identifier: Apache-2\.0(?: OR MIT)?\s*\*/")
+
+
 def export_notices(build: Path, dest: Path) -> list[Path]:
     """Return newly written files. build is engine/build.ps1's -WorkDir."""
     source, cmake = Path(build) / "llama.cpp", Path(build) / "cmake"
@@ -43,7 +49,7 @@ def export_notices(build: Path, dest: Path) -> list[Path]:
         if (dep / "NOTICE").is_file():
             files[name + "-NOTICE"] = (dep / "NOTICE").read_bytes()
     headers = [
-        _extract(vulkan / name, r"/\*[^/]*?Copyright[^/]*?SPDX-License-Identifier: Apache-2\.0 OR MIT\s*\*/")
+        _vulkan_notice(vulkan / name)
         for name in ("vk_platform.h", "vulkan_core.h")
     ]
     files["vulkan-headers"] = b"".join(headers) + b"\n" + files["shaderc"]

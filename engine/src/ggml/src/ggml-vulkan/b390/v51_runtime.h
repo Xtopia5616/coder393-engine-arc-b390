@@ -1137,8 +1137,11 @@ static bool try_fa_i8_impl(ggml_backend_vk_context *ctx, vk_context &subctx,
                            bool fuse_fwht64 = false, const std::vector<const ggml_tensor *> *extra_skip = nullptr) {
     const int mode = f_v40_fa_i8();
     const int v43_fa = f_v43_fa_mode();
-    const bool disjoint = mask && b390_disjoint_mask();
-    if (disjoint && (v43_fa != 16 || f_v44_fa_skip() != 0 || f_v46_kv_mask() <= 0 || f_v47_fa_pf() <= 0)) return false;
+    // The int8 prefill packer selects K/V scales across a tile of keys *before*
+    // applying visibility. In a mixed batch a masked neighbour would change
+    // the scale of a visible row. Keep the per-row Q4_0 cache for multi-slot
+    // prefill. The split decode kernels above read the original row scales.
+    if (b390_disjoint_mask()) return false;
     if ((mode <= 0 && v43_fa <= 0) || sinks != nullptr || dst->src[5] != nullptr) return false;
     if (k->type != GGML_TYPE_Q4_0 || v->type != GGML_TYPE_Q4_0 || q->type != GGML_TYPE_F32 || dst->type != GGML_TYPE_F32) return false;
     if (mask != nullptr && (mask->type != GGML_TYPE_F16 || mask->ne[2] != 1 || mask->ne[3] != 1)) return false;
@@ -1191,7 +1194,7 @@ static bool try_fa_i8_impl(ggml_backend_vk_context *ctx, vk_context &subctx,
         N_q, KV, H_q, H_kv,
         gqa, (uint32_t)(q->nb[1] / 16u), (uint32_t)(q->nb[2] / 16u), mask ? (uint32_t)(mask->nb[1] / 2u) : 0u,
         (uint32_t)(k->nb[1] / 2u), (uint32_t)(k->nb[2] / 2u), (uint32_t)(v->nb[1] / 2u), (uint32_t)(v->nb[2] / 2u),
-        ggml_get_op_params_f32(dst, 0), disjoint ? 2u : mask ? 1u : 0u, qboff, use_v43_fa_fwht ? (npad16 | ((f_v44_fa_skip() > 0 && f_v44_fa_hkv() > 0 && KV <= 32768u) ? 0x80000000u : 0u)) : 0u
+        ggml_get_op_params_f32(dst, 0), mask ? 1u : 0u, qboff, use_v43_fa_fwht ? (npad16 | ((f_v44_fa_skip() > 0 && f_v44_fa_hkv() > 0 && KV <= 32768u) ? 0x80000000u : 0u)) : 0u
     };
     const uint32_t toks_per_wg = (WG / 16u) / 2u;
     const uint32_t gx2 = (N_q + toks_per_wg - 1u) / toks_per_wg;
@@ -1251,7 +1254,7 @@ static bool try_fa_i8_impl(ggml_backend_vk_context *ctx, vk_context &subctx,
             if (ctx->prealloc_y_need_sync) ggml_vk_sync_buffers(ctx, subctx);
             vk_subbuffer d_S = { st.sig_tmp, 0, st.sig_active_bytes };
             vk_subbuffer d_Y = { ctx->prealloc_y, 0, y_bytes };
-            if (!disjoint && f_v50_fa_pf2k() > 0 && v43_fa == 16 && f_v44_fa_skip() == 0 && KV > 4096u && KV > N_q && N_q <= 512u && mask != nullptr && ps.v50_fa_pf_p1_w256_db && ps.v50_fa_pf_p2_w256_db_fwht64_pk) {
+            if (f_v50_fa_pf2k() > 0 && v43_fa == 16 && f_v44_fa_skip() == 0 && KV > 4096u && KV > N_q && N_q <= 512u && mask != nullptr && ps.v50_fa_pf_p1_w256_db && ps.v50_fa_pf_p2_w256_db_fwht64_pk) {
                 const size_t oacc_bytes = size_t(N_q) * H_q * 128u * 4u;
                 const size_t ml_bytes   = size_t(N_q) * H_q * 8u;
                 ensure_buf(ctx->device, st, st.fa_oacc, st.fa_oacc_sz, oacc_bytes, 8u << 20);

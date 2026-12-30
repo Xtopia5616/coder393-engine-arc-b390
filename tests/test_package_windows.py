@@ -13,6 +13,7 @@ import venv
 from zipfile import ZipFile
 
 from scripts import package_windows as pack
+from scripts.runtime_notices import _vulkan_notice
 
 
 class WindowsPackageTests(unittest.TestCase):
@@ -41,6 +42,18 @@ class WindowsPackageTests(unittest.TestCase):
         self.python.write_bytes(b"unexpected payload")
         with self.assertRaisesRegex(ValueError, "Unexpected Python distribution"):
             pack.embedded_python(self.python)
+
+    def test_preserve_vulkan_license_choice_and_reject_unknown_labels(self):
+        path = self.root / "vk_platform.h"
+        for license_id in ("Apache-2.0", "Apache-2.0 OR MIT", "MIT", "Apache-2.0 WITH something"):
+            with self.subTest(license_id=license_id):
+                text = f"/*\n** Copyright 2025\n** SPDX-License-Identifier: {license_id}\n*/\n"
+                path.write_bytes((text + "#define VK\n").encode())
+                if license_id in ("Apache-2.0", "Apache-2.0 OR MIT"):
+                    self.assertEqual(_vulkan_notice(path), text.encode())
+                else:
+                    with self.assertRaises(ValueError):
+                        _vulkan_notice(path)
 
     def test_reject_mixed_runtime(self):
         (self.runtime / "ggml-vulkan.dll").write_bytes(b"MZolder build")

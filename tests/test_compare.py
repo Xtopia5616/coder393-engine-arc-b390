@@ -82,12 +82,13 @@ class RequestTests(unittest.TestCase):
         stats = dict(predicted_n=5, predicted_ms=200, draft_n=8, draft_n_accepted=3,
                      cache_n=0, prompt_n=32, prompt_ms=60)
         events = [{"content": ""}, {"content": "A17"}, {"content": "、D09", "stop": True,
-                  "stop_type": "word", "timings": stats}]
+                  "stop_type": "word", "stopping_word": "\n", "timings": stats}]
         client = Mock()
         client.open.return_value = io.BytesIO(b": ping\n\n" + b"".join(
             b"data: " + json.dumps(event).encode() + b"\n\n" for event in events))
         with patch.object(compare, "clock", side_effect=[10.0, 10.125, 10.3]):
             row = compare.measure(client, "http://localhost", case)
+        self.assertEqual(row["stop_marker"], "newline")
         request = client.open.call_args.args[0]
         self.assertEqual(request.full_url, "http://localhost/completion")
         self.assertEqual(row["request"], sha256(request.data).hexdigest())

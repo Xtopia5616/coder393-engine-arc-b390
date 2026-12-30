@@ -1,0 +1,132 @@
+{
+  "version": "1.1.0-rc.2",
+  "slots": 2,
+  "target": "spellbreak",
+  "processes": [
+    {
+      "profile": "b390",
+      "min_free_mib": 3707,
+      "ready_s": 19.508,
+      "ctx": 65536,
+      "batch": {
+        "group": "long",
+        "repeat": 0,
+        "wall_s": 15.65768,
+        "sum_tps": 0.38,
+        "median_first_ms": 15089.73,
+        "last_first_ms": 15090.16,
+        "failed": [],
+        "rows": [
+          {
+            "name": "key0",
+            "group": "prefill",
+            "request": "b430ce1583e11b114b222b0dfd9fbd9c555ade901475bb7d8e0ecdd0a88b167d",
+            "output": "26daf00f80ffffc8536d5ba00c615b6538ffa8e1027afb61e19b8abfa80b443a",
+            "ok": true,
+            "stop": "eos",
+            "n": 3,
+            "limit": 18,
+            "cached": 9500,
+            "prompt": 7,
+            "pp_ms": 879.764,
+            "decode_ms": 566.861,
+            "first_ms": 15089.29,
+            "wall_ms": 15656.72,
+            "accepted": 0,
+            "proposed": 12,
+            "offset_ms": 0.01,
+            "end_ms": 15657.68
+          },
+          {
+            "name": "key1",
+            "group": "follow",
+            "request": "f7ce439050ae720cd722c5caf25a3f2c26a4356cf9a41cc0a5d3670daebf4b3d",
+            "output": "3bad3d505ffc4584ca38e045e126e70e4d0a47069e813cad274f42f125e4b3bd",
+            "ok": true,
+            "stop": "eos",
+            "n": 3,
+            "limit": 18,
+            "cached": 0,
+            "prompt": 9507,
+            "pp_ms": 15065.319,
+            "decode_ms": 567.245,
+            "first_ms": 15089.13,
+            "wall_ms": 15656.38,
+            "accepted": 1,
+            "proposed": 12,
+            "offset_ms": 1.03,
+            "end_ms": 15657.6
+          }
+        ]
+      },
+      "loads": 0,
+      "cache_bytes": 315686176
+    },
+    {
+      "profile": "b390",
+      "min_free_mib": 4014,
+      "ready_s": 19.988,
+      "ctx": 65536,
+      "batch": {
+        "group": "long",
+        "repeat": 1,
+        "wall_s": 2.02951,
+        "sum_tps": 2.96,
+        "median_first_ms": 1434.59,
+        "last_first_ms": 1434.66,
+        "failed": [],
+        "rows": [
+          {
+            "name": "key0",
+            "group": "prefill",
+            "request": "b430ce1583e11b114b222b0dfd9fbd9c555ade901475bb7d8e0ecdd0a88b167d",
+            "output": "26daf00f80ffffc8536d5ba00c615b6538ffa8e1027afb61e19b8abfa80b443a",
+            "ok": true,
+            "stop": "eos",
+            "n": 3,
+            "limit": 18,
+            "cached": 9502,
+            "prompt": 5,
+            "pp_ms": 886.565,
+            "decode_ms": 593.897,
+            "first_ms": 1434.49,
+            "wall_ms": 2028.57,
+            "accepted": 0,
+            "proposed": 12,
+            "offset_ms": 0.02,
+            "end_ms": 2028.87
+          },
+          {
+            "name": "key1",
+            "group": "follow",
+            "request": "f7ce439050ae720cd722c5caf25a3f2c26a4356cf9a41cc0a5d3670daebf4b3d",
+            "output": "3bad3d505ffc4584ca38e045e126e70e4d0a47069e813cad274f42f125e4b3bd",
+            "ok": true,
+            "stop": "eos",
+            "n": 3,
+            "limit": 18,
+            "cached": 9502,
+            "prompt": 5,
+            "pp_ms": 867.216,
+            "decode_ms": 594.196,
+            "first_ms": 1434.27,
+            "wall_ms": 2028.96,
+            "accepted": 1,
+            "proposed": 12,
+            "offset_ms": 0.39,
+            "end_ms": 2029.51
+          }
+        ]
+      },
+      "loads": 2,
+      "cache_bytes": 315686176
+    }
+  ],
+  "complete": true,
+  "files": {
+    "llama-server.exe": "1eb9c8313b5e42afb1351e251b35036138272d59795c5bfe387975eb9b750920",
+    "llama-server-impl.dll": "09be73c526aaf9037aefa23b213f487746774dffcbce598d06df4bcfad7e9c65",
+    "ggml-vulkan.dll": "f0d9987c9009a1d703770ece6c6319e7e5729afddb05d6c0ec47310e7e6d0ffe"
+  },
+  "runtime": "1.1.0-rc.2"
+}
