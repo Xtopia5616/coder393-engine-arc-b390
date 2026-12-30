@@ -43,8 +43,8 @@
 
 | 选择主模型 | 下载并校验 | 启动 |
 |---|---|---|
+| [nerkyor 原版（默认）](https://huggingface.co/nerkyor/Muse-Glimmer-1.5-30B-Coder393-EfficientThink) | `download-models.cmd` | `start.cmd` |
 | [Xtopia Spellbreak 合并版](https://huggingface.co/Xtopia/Muse-Glimmer-1.5-30B-Coder393-EfficientThink-Spellbreak-GGUF) | `download-spellbreak.cmd` | `start-spellbreak.cmd` |
-| nerkyor 原版（默认） | `download-models.cmd` | `start.cmd` |
 
 两个入口共用草稿，主模型分开保存。想在自己的机器上测速，可在服务就绪后双击 `prefill-test.cmd`，默认跑三次并显示中位数。[预填充对比](docs/benchmark.md#prefill) · [功能复测](docs/validation.md#v102)
 
