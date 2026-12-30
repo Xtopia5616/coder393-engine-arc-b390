@@ -52,6 +52,15 @@ inline bool at_snapshot(int64_t count, int first, int last, int64_t start, int l
            count - 1 == last && lo == first && hi == last;
 }
 
+// A tool loop can keep the system prompt even when all of the conversation
+// after it changes. Reserve at most one existing snapshot for that boundary,
+// only when it saves at least a full microbatch. This affects eviction, never
+// the token comparison or the SWA validation performed on a later load.
+inline bool keep_system(int system, int ubatch, int64_t incoming, int64_t count, int first, int last) {
+    return ubatch > 0 && system >= ubatch && count == system && incoming > count &&
+           checkpoint_past(2048, system, true, count, first, last) == system;
+}
+
 // Fold a short continuation into one prefill only if the whole suffix fits
 // in this microbatch. Keep donor, system and user boundaries intact.
 inline bool compact_tail(int split, int user, int system, int start, int suffix,

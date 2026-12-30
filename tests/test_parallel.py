@@ -17,6 +17,35 @@ from scripts import compare, probe_slots, report_parallel, disk_reuse, peer_isol
 
 
 class PeerTest(unittest.TestCase):
+    def test_folded_chat_restores_system_only_while_its_actual_prefix_matches(self):
+        def route(base, path, req):
+            if path == "/apply-template":
+                return {"prompt": "".join(m["content"] for m in req["messages"])}
+            self.assertEqual(path, "/tokenize")
+            return {"tokens": list(req["content"].encode())}
+
+        def simulate(mode):
+            def reply(base, requests, path):
+                self.assertEqual(path, "/v1/chat/completions")
+                rows = []
+                for i, req in enumerate(requests):
+                    first, user = (m["content"] for m in req["messages"])
+                    self.assertEqual(req["id_slot"], i)
+                    length = len((first + user).encode())
+                    keep = user.startswith("Archived") and (mode == "stale" or first.startswith("project-"))
+                    hit = len(first.encode()) if keep and mode != "miss" else 0
+                    rows.append({"timings": {"cache_n": hit, "prompt_n": length-hit, "predicted_n": 1,
+                                              "prompt_ms": 123}})
+                return rows
+            with patch.object(probe_slots, "post", route), patch.object(probe_slots, "together", reply):
+                return probe_slots.fold_probe("mock", 2)
+        result = simulate("ok")
+        self.assertTrue(result["ok"])
+        self.assertEqual(len(result["batches"]), 12)
+        self.assertFalse(simulate("miss")["ok"])
+        with self.assertRaisesRegex(ValueError, "mismatched"):
+            simulate("stale")
+
     def test_concurrent_history_preserves_short_goals_and_caches_independent_inputs(self):
         self.assertEqual(bench.GROUPS["work2"], bench.GROUPS["work4"][:2])
         roots = set()

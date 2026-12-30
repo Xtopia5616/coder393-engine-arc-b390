@@ -38,7 +38,8 @@ def compare(runs):
             measured.add(batch["repeat"])
             groups.setdefault(batch["group"], []).append(batch)
         require(measured and measured == set(range(len(measured))), "Missing measured repeats")
-        checks = {key: run[key].get("ok") is True for key in ("probe", "hot_cache", "peers", "prefix_probe", "growth") if key in run}
+        checks = {key: run[key].get("ok") is True for key in
+                  ("probe", "hot_cache", "peers", "prefix_probe", "growth", "fold_probe") if key in run}
         if "cancellation" in run:
             cancel = run["cancellation"]
             checks["cancellation"] = cancel.get("donor_ended_early") is True and \

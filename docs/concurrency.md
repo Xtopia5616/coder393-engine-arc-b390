@@ -33,7 +33,8 @@ nerkyor 原版使用 `start.cmd`，可传同样的选项。Spellbreak 使用已�
 6. 从 rc.3 开始，多槽预填充使用 Q4_0 各行已有的量化参数。旧版在应用掩码前还对一组 K/V 行共同计算了缩放因子。相邻请求即使已被屏蔽，也可能改变可见行的舍入结果。新版取消这一步。禁用提示缓存的普通文本请求也跳过无用的旧缓存加载。
 7. 恢复长提示的滑窗检查点时，已保存的最后一个位置计入缓存长度。选取仍能覆盖重放位置的最长安全检查点，完整命中时仍留出生成首词元所需的位置。只有刚加载同一份检查点且下一批尚未解码，才跳过重复保存。在多槽下，短后缀合批只用于可完整装入当前微批、不会跨越分叉点及消息边界的模板聊天。
 8. 混合任务仍使用等长 DFlash2 噪声块。若共用宽度为 4，单个贪心请求原本可用宽度 6、剩余额度充足且自己的输入里有匹配片段，允许它单独提出 6 或 15 个候选。匹配只读取该槽自己的词元，未命中仍回到宽度 4。所有候选都要经主模型逐个核对。比较时可以给测量脚本传 `--couple-copy` 关闭这项优化。
-7. 当一个请求正好是另一个请求的前缀时，最多共享到双方较短长度减一。这样复制时源请求仍在预填充，两边各自有最后一个位置用于预测下一个词元。多个等待者按最近的分叉点依次复制。
+9. 当一个请求正好是另一个请求的前缀时，最多共享到双方较短长度减一。这样复制时源请求仍在预填充，两边各自有最后一个位置用于预测下一个词元。多个等待者按最近的分叉点依次复制。
+10. 在满足第 4 条的多槽纯文本聊天中，工具定义和系统消息可能跨多次历史折叠保持不变。使用内存缓存且允许至少 3 个检查点时，如果系统前缀长度达到一个微批，就从现有额度里保留一个覆盖它的有效检查点。替换历史时仍要逐词元匹配并核对滑窗位置。变更系统提示、使用磁盘缓存、加载适配器或输入多媒体时，不能据此跨提示复用。
 
 ## v1.1.0-rc.3 实测
 
@@ -90,6 +91,12 @@ foreach ($n in 2,4,1) {
   python -B scripts/concurrency.py --server $server --slots $n --runs 3 --warmup 1 --out "$dir/slots-$n" --groups short code edit chat generate four mixed isolate4 prefix4 long follow
 }
 python -B scripts/report_parallel.py "$dir/slots-1/run.json" "$dir/slots-2/run.json" "$dir/slots-4/run.json"
+foreach ($n in 2,4) {
+  python -B scripts/concurrency.py --server $server --slots $n --runs 1 --warmup 0 --out "$dir/fold-$n" --groups short --fold-test
+  python -B scripts/concurrency.py --server $server --slots $n --runs 1 --warmup 0 --out "$dir/growth-$n" --groups short --growth-test --prefix-test
+}
 ```
+
+`--fold-test` 用独立系统消息逐轮增加日志，再用一条短消息替换整段日志，最后修改系统消息的开头。每次只生成一个词元。对照时可附加 `--evict-system`，禁用系统检查点保留。若折叠后缓存命中不足，脚本会按预期返回非零。报告中的 `slot` 为请求指定值，`observed_slot` 仅记录接口实际返回的值。
 
 可按需加 `--original` 选择 nerkyor 原版。不要跨模型、不同总窗口、不同输入或不同预热顺序作配对比较。判分失败会返回非零。`--show-failures` 仅供本机查看合成任务失败时的正文片段。

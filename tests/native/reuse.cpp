@@ -198,6 +198,20 @@ static void run(const std::string & name) {
         REQUIRE(b390::donor_past(9501, 9497) == 9496);
         REQUIRE(b390::donor_past(9400, 9497) == 9400);
         REQUIRE(b390::donor_past(1, 1) == 0);
+    } else if (name == "keep_system") {
+        using b390::keep_system;
+        REQUIRE(keep_system(1380, 512, 2308, 1380, 0, 1379));
+        REQUIRE(keep_system(512, 512, 555, 512, 0, 511));
+        REQUIRE(keep_system(3200, 512, 5500, 3200, 1153, 3199));
+        REQUIRE(!keep_system(3200, 512, 5500, 3200, 1154, 3199));
+        REQUIRE(!keep_system(1380, 512, 2308, 1380, 1, 1379));
+        REQUIRE(!keep_system(1380, 512, 2308, 1380, 0, 1378));
+        REQUIRE(!keep_system(1380, 512, 1380, 1380, 0, 1379));
+        REQUIRE(!keep_system(1380, 512, 2308, 1379, 0, 1378));
+        REQUIRE(!keep_system(1380, 512, 2308, 1381, 0, 1380));
+        REQUIRE(!keep_system(511, 512, 2308, 511, 0, 510));
+        REQUIRE(!keep_system(1380, 0, 2308, 1380, 0, 1379));
+        REQUIRE(!keep_system(-1, 512, 2308, 1380, 0, 1379));
     } else if (name == "checkpoint_coalesce") {
         struct point { int n_tokens, pos_min, pos_max; };
         const point early { 500, 0, 499 }, start { 1000, 0, 999 }, split { 1002, 0, 1001 };

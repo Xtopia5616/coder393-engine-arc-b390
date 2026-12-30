@@ -15,11 +15,11 @@ def post(base, path, payload):
         return json.load(response)
 
 
-def together(base, payloads):
+def together(base, payloads, path="/completion"):
     barrier = threading.Barrier(len(payloads),timeout=20)
     def worker(payload):
         barrier.wait()
-        return post(base,"/completion",payload)
+        return post(base,path,payload)
     with ThreadPoolExecutor(max_workers=len(payloads)) as pool:
         return list(pool.map(worker,payloads))
 
@@ -98,6 +98,59 @@ def growth_probe(base, slots):
         batches.append(dict(length=length, expected_cached=previous, rows=rows))
         previous = length
     return dict(batches=batches, ok=all(row["ok"] for b in batches for row in b["rows"]))
+
+
+def fold_request(slot, turn):
+    """Grow a user turn, then replace it. Only the last control changes the system prompt."""
+    owner = ("control-" if turn == 11 else "project-") + str(slot)
+    system = owner + "\n" + "".join(
+        f"Module {j:03}: read the current source, check each change against the documented interface.\n"
+        for j in range(60))
+    user = "Inspect these results.\n" + "".join(
+        f"Check {j:03}: package {slot}, test {j*7%113:03}, finished in {100+j%40} ms.\n"
+        for j in range(9 * turn))
+    if turn >= 10:
+        user = "Archived the test log. Review the latest changes only."
+    return dict(id_slot=slot, seed=42, max_tokens=1, temperature=0, stream=False, cache_prompt=True,
+                reasoning_effort="low", messages=[dict(role="system",content=system),
+                                                   dict(role="user",content=user)])
+
+
+def fold_probe(base, slots):
+    """One-token prefill probe, no assumption about the generated text."""
+    check(slots in (2, 4), "Fold probe requires 2 or 4 slots")
+    batches = []
+    previous = [[] for _ in range(slots)]
+    for turn in range(12):
+        payloads = [fold_request(i, turn) for i in range(slots)]
+        prompts = []
+        for req in payloads:
+            rendered = post(base, "/apply-template", req)["prompt"]
+            prompts.append(post(base, "/tokenize", dict(content=rendered, parse_special=True, add_special=True))["tokens"])
+        replies = together(base, payloads, "/v1/chat/completions")
+        check(len(replies) == slots, "Missing chat reply")
+        rows = []
+        for i, (req, tokens, reply) in enumerate(zip(payloads, prompts, replies)):
+            length = min(len(tokens), len(previous[i]))
+            lcp = next((k for k in range(length) if tokens[k] != previous[i][k]), length)
+            tm = reply["timings"]
+            hit = tm["cache_n"]
+            check(len(tokens) == tm["prompt_n"] + hit and tm["predicted_n"] == 1, "Wrong chat token count")
+            observed = reply.get("id_slot")
+            check(observed is None or observed == i, "Lost chat slot affinity")
+            check(0 <= hit <= lcp, "Reused a mismatched prefix")
+            if turn == 9:
+                check(len(tokens) > 2048, "Did not cross the sliding window")
+            if turn == 10:
+                check(lcp > 512, "No shared system prompt")
+            if turn == 11:
+                check(lcp < 128, "System control did not diverge")
+            ok = turn != 10 or hit >= lcp - 32
+            rows.append(dict(slot=i, observed_slot=observed, request=digest(json.dumps(req, sort_keys=True).encode()), ok=ok,
+                             input=len(tokens), common=lcp, cached=hit, prompt_ms=round(tm["prompt_ms"],3)))
+        batches.append(dict(turn=turn, rows=rows))
+        previous = prompts
+    return dict(batches=batches, ok=all(r["ok"] for b in batches for r in b["rows"]))
 
 
 def probe(base, slots, context, source, *, boundary=False):

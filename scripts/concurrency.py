@@ -17,7 +17,7 @@ sys.path.insert(0, str(ROOT))
 from launcher import run
 from scripts.compare import binary_id, check, check_idle, clock, digest, measure, payload_for, service
 from scripts.workloads import tasks, correct
-from scripts.probe_slots import probe, prefix_probe, growth_probe
+from scripts.probe_slots import probe, prefix_probe, growth_probe, fold_probe
 from scripts.peer_isolation import probe as probe_peers
 
 CASES = {case[0]: case for case in tasks()}
@@ -241,6 +241,8 @@ def params(args, port):
         env["CODER_V51_COMPACT_TURNS"] = "0"
     if args.couple_copy:
         env["CODER_B390_COUPLE_COPY"] = "1"
+    if args.evict_system:
+        env["CODER_B390_KEEP_SYSTEM"] = "0"
     if args.qmax:
         env["CODER_B390_PAR_QMAX"] = str(args.qmax)
     if args.dense:
@@ -270,6 +272,8 @@ def execute(args):
     check(not args.hot_test or args.context//args.slots >= 4096, "Hot cache test needs 4096 tokens per slot")
     check(not (args.peer_test or args.peer_decode) or args.slots in (2, 4), "Peer tests require 2 or 4 slots")
     check(not args.growth_test or args.context//args.slots >= 4096, "Growing histories need 4096 tokens per slot")
+    check(not args.fold_test or (args.slots in (2,4) and args.context//args.slots >= 4096),
+          "Fold probe needs multiple slots with 4096 tokens per slot")
     check(len(set(args.groups)) == len(args.groups), "Duplicate groups")
     args.out.mkdir(exist_ok=True, parents=True)
     path = args.out / "run.json"
@@ -288,6 +292,7 @@ def execute(args):
                 keep_idle="--no-cache-idle-slots" in cmd, keep_siblings=args.keep_siblings,
                 keep_checkpoints=args.keep_checkpoints, separate_turns=args.separate_turns,
                 couple_copy=args.couple_copy,
+                evict_system=args.evict_system,
                 qmax=args.qmax, reference_attention=args.reference_attention, dense=args.dense, share=args.share,
                 target="original" if args.original else "spellbreak", complete=False,
                 files=binary_id(Path(cmd[0])), batches=[])
@@ -298,6 +303,11 @@ def execute(args):
     save()
     try:
         with service(cmd, env, args.out / "server.log", info) as (client, base):
+            if args.fold_test:
+                info["fold_probe"] = fold_probe(base, args.slots)
+                save()
+                print("restored after folding", info["fold_probe"]["ok"],
+                      [r["cached"] for r in info["fold_probe"]["batches"][10]["rows"]], flush=True)
             if args.growth_test:
                 info["growth"] = growth_probe(base, args.slots)
                 save()
@@ -334,7 +344,7 @@ def execute(args):
         info["complete"] = True
     finally:
         save()
-    return int(any(not info.get(key,{}).get("ok",True) for key in ("probe", "hot_cache", "peers", "prefix_probe", "growth")) or
+    return int(any(not info.get(key,{}).get("ok",True) for key in ("probe", "hot_cache", "peers", "prefix_probe", "growth", "fold_probe")) or
                any(batch["failed"] for batch in info["batches"] if batch["repeat"] >= 0))
 
 
@@ -359,6 +369,8 @@ def parser():
     p.add_argument("--cancel-test", action="store_true", help="close a donor socket while a peer is waiting")
     p.add_argument("--prefix-test", action="store_true", help="probe exact-prefix continuations in both orders")
     p.add_argument("--growth-test", action="store_true", help="grow independent pinned histories across 2048 tokens")
+    p.add_argument("--fold-test", action="store_true", help="replace long histories while retaining the chat system prompt")
+    p.add_argument("--evict-system", action="store_true", help="disable protection for the chat system checkpoint")
     p.add_argument("--probe", action="store_true", help="pin per-slot requests and exercise short tail budgets")
     p.add_argument("--hot-test", action="store_true", help="check order-sensitive reuse under mixed prefix lengths")
     p.add_argument("--peer-test", action="store_true", help="compare scores when changing only masked peers")

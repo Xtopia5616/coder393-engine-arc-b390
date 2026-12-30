@@ -26,7 +26,7 @@ foreach(test IN ITEMS
     early_break late_break long_reuse sampled wide_denied conflicting
     tied_matches limited_suffix invalid_control code_path recovery short_accept
     stale_position backoff reset multi_isolation parallel_profile parallel_width donor_restore donor_split full_window
-    checkpoint_resume checkpoint_coverage checkpoint_cycles snapshot_boundary compact_tail
+    checkpoint_resume checkpoint_coverage checkpoint_cycles snapshot_boundary compact_tail keep_system
     mixed_copy mixed_short mixed_miss mixed_denied mixed_sample mixed_reject
     sibling_cache checkpoint_coalesce)
   add_test(NAME reuse_${test} COMMAND test_reuse "${test}")
