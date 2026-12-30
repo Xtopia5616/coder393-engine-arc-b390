@@ -77,6 +77,18 @@ class PeerTest(unittest.TestCase):
             self.assertIn(wanted, history[0]["content"])
             self.assertLess(len(history[2]["content"]), 36)
 
+    def test_chat_with_private_test_history_reuses_only_the_request_and_scorer(self):
+        self.assertEqual(bench.GROUPS["chat-work4"][:2], bench.GROUPS["chat-work2"])
+        for key in bench.GROUPS["chat-work4"]:
+            _, _, source, expected, *_ = bench.CASES[key.removeprefix("chat-")]
+            history = bench.conversation(key)
+            self.assertEqual([msg["role"] for msg in history], ["system", "user"])
+            self.assertTrue(source.startswith(history[1]["content"]))
+            self.assertEqual(history[1]["content"].count("  PASS  "), 256)
+            self.assertEqual(history[1]["content"].count(chr(96)*3) % 2, 0)
+            self.assertNotIn(expected, history[1]["content"])
+            self.assertEqual(bench.CHAT[key][1], expected)
+
     @staticmethod
     def samples():
         return [dict(case="focus", input="target", slot=slot, lengths=[12, 6] if slot == 0 else [6, 12],
@@ -330,6 +342,16 @@ class ConcurrentMeasurementTests(unittest.TestCase):
             self.assertEqual(args.share, slots > 1)
             self.assertEqual(args.unified, slots > 1)
 
+    def test_mixed_workloads_include_an_edit_and_an_open_response(self):
+        self.assertEqual(bench.GROUPS["blend2"], bench.GROUPS["blend4"][:2])
+        for name in ("blend2", "blend4"):
+            keys = bench.GROUPS[name]
+            self.assertTrue(set(keys).intersection(bench.GROUPS["four"]))
+            self.assertTrue(set(keys).intersection(bench.GROUPS["mixed"]))
+        opts = ["--out", "unused", "--slots", "2", "--couple-copy"]
+        _, env = bench.params(bench.parser().parse_args(opts), 8765)
+        self.assertEqual(env.get("CODER_B390_COUPLE_COPY"), "1")
+
     def test_private_runtime_version_and_comparison_switches(self):
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp)/"llama-server.exe"
@@ -337,6 +359,8 @@ class ConcurrentMeasurementTests(unittest.TestCase):
             exe.with_name("VERSION").write_text("1.0.2\n")
             self.assertEqual(run.runtime_version(exe), "1.0.2")
         base = ["--out", "unused", "--slots", "2"]
+        _, env = bench.params(bench.parser().parse_args(base+["--separate-turns"]), 8765)
+        self.assertEqual(env["CODER_V51_COMPACT_TURNS"], "0")
         args = bench.parser().parse_args(base+["--fixed","4"])
         cmd, env = bench.params(args, 8765)
         self.assertNotIn("--kv-unified", cmd)

@@ -12,6 +12,30 @@ ORDER = ["short", "code", "edit", "chat", "generate", "four", "mixed", "isolate4
 
 
 class BenchmarkDataTests(unittest.TestCase):
+    def test_rc3_raw_histories_keep_empty_answers_and_distinguish_stop_reasons(self):
+        runs = [json.loads((DATA/"rc3"/f"work-{n}.json").read_bytes()) for n in (1,2,4)]
+        report = report_parallel.compare(runs)
+        self.assertEqual([r["passed"] for r in report["runs"]], [9, 5, 6])
+        empty = []
+        for run in runs:
+            for b in run["batches"]:
+                self.assertEqual([r["cached"]+r["prompt"] for r in b["rows"]], [4377,4423,4303,4539])
+                if b["repeat"]>=0:
+                    empty.extend(r for r in b["rows"] if r["first_ms"] is None)
+        self.assertEqual(sum(r["stop_marker"]=="newline" for r in empty), 14)
+        self.assertEqual([r["name"] for r in empty if r["stop"]=="eos"], ["work-market"])
+        self.assertEqual(len(empty), 15)
+        self.assertTrue(all(r["ok"] is False and r["n"]==1 for r in empty))
+
+    def test_rc3_repeated_suffix_baseline(self):
+        run = json.loads((DATA/"rc3"/"repeat-2.json").read_bytes())
+        batches = run["batches"]
+        self.assertEqual(len(batches), 26)
+        hits = [min(row["cached"] for row in b["rows"]) for b in batches if b["group"]=="follow"]
+        self.assertEqual(hits[:2]+hits[-1:], [9496,9495,9473])
+        failures = [name for b in batches if b["repeat"]>=0 for name in b["failed"]]
+        self.assertEqual(failures, ["key2"]*6)
+
     def test_paired_reports(self):
         expected = {
             "rc1": ([72, 69, 71], [["key2"], ["key2"], []], [17.114, 13.677, 11.065]),

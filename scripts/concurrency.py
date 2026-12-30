@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from launcher import run
 from scripts.compare import binary_id, check, check_idle, clock, digest, measure, payload_for, service
-from scripts.workloads import tasks
+from scripts.workloads import tasks, correct
 from scripts.probe_slots import probe, prefix_probe, growth_probe
 from scripts.peer_isolation import probe as probe_peers
 
@@ -50,7 +50,11 @@ GROUPS = {
     "four": ("invoice", "lock", "market", "audio_upload"),
     "work2": ("work-invoice", "work-lock"),
     "work4": ("work-invoice", "work-lock", "work-market", "work-audio_upload"),
+    "chat-work2": ("chat-work-invoice", "chat-work-lock"),
+    "chat-work4": ("chat-work-invoice", "chat-work-lock", "chat-work-market", "chat-work-audio_upload"),
     "mixed": ("index", "english", "new_python", "daily"),
+    "blend2": ("invoice", "daily"),
+    "blend4": ("invoice", "daily", "lock", "new_python"),
     "long": ("key0", "key1"),
     "follow": ("key2", "key3"),
     "chat": ("east", "west"),
@@ -70,11 +74,21 @@ CHAT = {
 for i in range(4):
     _, _, question, expected, *_ = CASES[f"key{i}"]
     CHAT[f"chat-key{i}"] = (question.removesuffix("\n答案："), expected)
+for key in GROUPS["work4"]:
+    _, _, question, expected, *_ = CASES[key]
+    # Keep the original fenced input and remove the open completion prefix.
+    for syntax in ("python", "cpp"):
+        question = question.removesuffix(chr(96)*3 + syntax + "\n")
+    CHAT["chat-"+key] = (question, expected)
 
 
 def conversation(name):
     """Two follow-ups contain a different previous question with its known answer."""
     text = CHAT[name][0]
+    if name.startswith("chat-work-"):
+        return [dict(role="system", content="The earlier test log is background data. Complete the current task. "
+                     "Return only the edited code or text, without Markdown fences or commentary."),
+                dict(role="user", content=text)]
     if name in ("chat-key2", "chat-key3"):
         question, answer = CHAT["chat-key0" if name == "chat-key2" else "chat-key1"]
         return [dict(role="user", content=question), dict(role="assistant", content=answer),
@@ -84,7 +98,8 @@ def conversation(name):
 
 def chat(client, base, name):
     _, expected = CHAT[name]
-    limit = 512 if name.startswith("chat-key") else 256
+    work = name.startswith("chat-work-")
+    limit = 1536 if work else 512 if name.startswith("chat-key") else 256
     body = json.dumps(dict(messages=conversation(name), seed=42, cache_prompt=True,
                            temperature=0, reasoning_effort="low", max_tokens=limit, stream=True,
                            stream_options={"include_usage": True}), ensure_ascii=False).encode()
@@ -106,8 +121,9 @@ def chat(client, base, name):
                 stop = choice.get("finish_reason") or stop
     wall = clock() - start
     check(tm, "Missing streamed chat timings")
+    matched = correct(name.removeprefix("chat-work-"), answer, expected) if work else answer.strip() == expected
     return dict(name=name, group="chat", request=digest(body), output=digest(answer.encode()),
-                ok=answer.strip() == expected and stop == "stop", n=tm["predicted_n"], stop=stop,
+                ok=matched and stop == "stop", n=tm["predicted_n"], stop=stop,
                 cached=tm["cache_n"], prompt=tm["prompt_n"], pp_ms=tm["prompt_ms"],
                 decode_ms=tm["predicted_ms"], first_ms=round((first-start)*1000, 2) if first else None,
                 wall_ms=round(wall*1000, 2), accepted=tm.get("draft_n_accepted", 0), proposed=tm.get("draft_n", 0))
@@ -221,6 +237,10 @@ def params(args, port):
         env["CODER_B390_KEEP_SIBLINGS"] = "1"
     if args.keep_checkpoints:
         env["CODER_B390_KEEP_CHECKPOINTS"] = "1"
+    if args.separate_turns:
+        env["CODER_V51_COMPACT_TURNS"] = "0"
+    if args.couple_copy:
+        env["CODER_B390_COUPLE_COPY"] = "1"
     if args.qmax:
         env["CODER_B390_PAR_QMAX"] = str(args.qmax)
     if args.dense:
@@ -266,7 +286,8 @@ def execute(args):
                 total_ctx=args.context, unified=args.unified, expect_auto=not args.fixed,
                 checkpoints=int(cmd[cmd.index("--ctx-checkpoints")+1]),
                 keep_idle="--no-cache-idle-slots" in cmd, keep_siblings=args.keep_siblings,
-                keep_checkpoints=args.keep_checkpoints,
+                keep_checkpoints=args.keep_checkpoints, separate_turns=args.separate_turns,
+                couple_copy=args.couple_copy,
                 qmax=args.qmax, reference_attention=args.reference_attention, dense=args.dense, share=args.share,
                 target="original" if args.original else "spellbreak", complete=False,
                 files=binary_id(Path(cmd[0])), batches=[])
@@ -323,10 +344,12 @@ def parser():
     p.add_argument("--out", required=True, type=Path)
     p.add_argument("--slots", type=int, choices=(1, 2, 4), default=1)
     p.add_argument("--cap", type=int, choices=range(1, 16), help="override concurrent policy for research")
+    p.add_argument("--couple-copy", action="store_true", help="keep the shared draft cap for eligible local matches")
     p.add_argument("--checkpoints", type=int, choices=range(0, 13), help="override the per-context checkpoint limit")
     p.add_argument("--keep-idle", action="store_true", help="keep idle slots in unified KV between calls")
     p.add_argument("--keep-siblings", action="store_true", help="keep similar prompts as separate RAM entries")
     p.add_argument("--keep-checkpoints", action="store_true", help="skip coalescing nearby RAM checkpoints")
+    p.add_argument("--separate-turns", action="store_true", help="keep the final checkpoint split for short suffixes")
     p.add_argument("--fixed", type=int, choices=range(1, 16), help="disable adaptive policy, fixed draft length")
     p.add_argument("--trace", action="store_true")
     p.add_argument("--qmax", type=int, choices=(8,16,24,32))
