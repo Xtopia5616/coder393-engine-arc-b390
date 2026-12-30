@@ -1,8 +1,10 @@
-# coder393-on-intel-arc-b390
+# coder393-engine-arc-b390
 
 这是 **Muse Glimmer 1.5 30B Coder393 的配套 Windows 推理引擎**，专为 **Intel Arc B390** 调优了 Vulkan 计算内核和 DFlash2 投机解码。
 
-**[下载 Windows x64 免编译包](https://github.com/Xtopia5616/coder393-on-intel-arc-b390/releases/download/v1.0.2/coder393-on-intel-arc-b390-v1.0.2-windows-x64.zip)** · [快速开始](#快速开始) · [历代优化](#历代优化) · [实测与复现](docs/benchmark.md) · [贡献与成效](docs/credits.md) · [文档索引](docs/README.md) · [English](docs/english.md)
+**当前源码 v1.1.0-rc.2** 支持单进程 1、2、4 槽。默认仍是单槽，两个任务可试 `start-spellbreak.cmd --slots 2`。总窗口 128K 时，每个槽可用 64K。下方 v1.0.2 下载是原单槽正式版。[并发实测与使用](docs/concurrency.md) · [从源码构建](engine/README.md)
+
+**[下载 Windows x64 免编译包](https://github.com/Xtopia5616/coder393-engine-arc-b390/releases/download/v1.0.2/coder393-on-intel-arc-b390-v1.0.2-windows-x64.zip)** · [快速开始](#快速开始) · [历代优化](#历代优化) · [实测与复现](docs/benchmark.md) · [贡献与成效](docs/credits.md) · [文档索引](docs/README.md) · [English](docs/english.md)
 
 **主模型二选一**　[Xtopia 的 Spellbreak Q3 合并版](https://huggingface.co/Xtopia/Muse-Glimmer-1.5-30B-Coder393-EfficientThink-Spellbreak-GGUF/blob/3b50624f52d505d380af200c23b3b8419ad6ce19/Muse-Glimmer-1.5-30B-Coder393-EfficientThink-Spellbreak-Q3_LynnStyle.gguf) 或 [nerkyor 的原版 Q3](https://huggingface.co/nerkyor/Muse-Glimmer-1.5-30B-Coder393-EfficientThink/blob/3e1508a670e83a619ee9b7d932455bfc4b752ede/GGUF/Muse-Glimmer-1.5-30B-Coder393-EfficientThink-Q3_LynnStyle.gguf)。两者共用 [DFlash2 FFN Q2_K 草稿](https://huggingface.co/Xtopia/Muse-Glimmer-1.5-30B-Coder393-EfficientThink-Spellbreak-GGUF/blob/3b50624f52d505d380af200c23b3b8419ad6ce19/dflash-Muse-Glimmer-1.5-30B-Coder393-Assistant-FFN_Q2_K.gguf)。Spellbreak 已合并强度 0.5 的 LoRA，可直接启动。
 
@@ -37,7 +39,7 @@
 
 ### 方式一　下载 Release（推荐）
 
-1. 下载 [v1.0.2 Windows x64 ZIP](https://github.com/Xtopia5616/coder393-on-intel-arc-b390/releases/download/v1.0.2/coder393-on-intel-arc-b390-v1.0.2-windows-x64.zip)（约 28 MB），完整解压到可写的 NTFS 目录。包内含引擎和 Python，无需编译。[SHA-256](https://github.com/Xtopia5616/coder393-on-intel-arc-b390/releases/download/v1.0.2/coder393-on-intel-arc-b390-v1.0.2-windows-x64.zip.sha256) · [驱动与运行库](docs/windows.md)
+1. 下载 [v1.0.2 Windows x64 ZIP](https://github.com/Xtopia5616/coder393-engine-arc-b390/releases/download/v1.0.2/coder393-on-intel-arc-b390-v1.0.2-windows-x64.zip)（约 28 MB），完整解压到可写的 NTFS 目录。包内含引擎和 Python，无需编译。[SHA-256](https://github.com/Xtopia5616/coder393-engine-arc-b390/releases/download/v1.0.2/coder393-on-intel-arc-b390-v1.0.2-windows-x64.zip.sha256) · [驱动与运行库](docs/windows.md)
 2. 阅读[模型条款](docs/models.md)，按下表选一行，先双击下载脚本，再双击启动脚本。首次下载约 14.9 GB。已有模型可[直接指定路径](docs/models.md#使用已有文件)。
 3. 服务就绪后，在解压目录另开 PowerShell 运行 `.\smoke-test.cmd`，预期答案为 `96`。切换模型前按 Ctrl+C 停止当前服务。
 

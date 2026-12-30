@@ -1,6 +1,6 @@
 # Source and licensing
 
-**coder393-on-intel-arc-b390** is an independent project. No affiliation with Intel, the model publishers or the llama.cpp maintainers is implied.
+**coder393-engine-arc-b390** is an independent project. No affiliation with Intel, the model publishers or the llama.cpp maintainers is implied.
 
 | Component | Origin and scope |
 |---|---|
@@ -14,4 +14,4 @@ The root license applies only to original work the contributors can license. It 
 
 The Windows x64 release ZIP includes the compiled Vulkan runtime and the [official CPython 3.14.11 embeddable distribution](https://www.python.org/downloads/release/python-31411/). Its Python files are unmodified. See `python/LICENSE.txt` for the Python license and the terms for the components included there, including Microsoft Distributable Code. The runtime's additional notices are in `licenses/third-party/`. These components retain their respective licenses. The Intel driver and Microsoft Visual C++ v14 x64 Redistributable installer are not included.
 
-See [credits and measurements](https://github.com/Xtopia5616/coder393-on-intel-arc-b390/blob/main/docs/credits.md) for the upstream model, quantization, research and runtime contributions. Please also review the [Meta Muse Usage Policy](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B/blob/main/USAGE_POLICY.md) referenced by the model publisher. See [build details](https://github.com/Xtopia5616/coder393-on-intel-arc-b390/blob/main/engine/README.md) and [model revisions and checksums](https://github.com/Xtopia5616/coder393-on-intel-arc-b390/blob/main/docs/models.md).
+See [credits and measurements](https://github.com/Xtopia5616/coder393-engine-arc-b390/blob/main/docs/credits.md) for the upstream model, quantization, research and runtime contributions. Please also review the [Meta Muse Usage Policy](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B/blob/main/USAGE_POLICY.md) referenced by the model publisher. See [build details](https://github.com/Xtopia5616/coder393-engine-arc-b390/blob/main/engine/README.md) and [model revisions and checksums](https://github.com/Xtopia5616/coder393-engine-arc-b390/blob/main/docs/models.md).

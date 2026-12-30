@@ -19,13 +19,13 @@ add_custom_command(OUTPUT "${HEADER}"
   VERBATIM)
 add_executable(test_reuse reuse.cpp "${HEADER}")
 target_compile_features(test_reuse PRIVATE cxx_std_17)
-target_include_directories(test_reuse PRIVATE "${CMAKE_CURRENT_BINARY_DIR}" "${COMMON}")
+target_include_directories(test_reuse PRIVATE "${CMAKE_CURRENT_BINARY_DIR}" "${COMMON}" "${ENGINE}/tools/server")
 
 foreach(test IN ITEMS
     line_start disabled seven_tokens numeric_probe latin_probe early_control
     early_break late_break long_reuse sampled wide_denied conflicting
     tied_matches limited_suffix invalid_control code_path recovery short_accept
-    stale_position backoff reset)
+    stale_position backoff reset multi_isolation parallel_profile parallel_width donor_restore sibling_cache checkpoint_coalesce)
   add_test(NAME reuse_${test} COMMAND test_reuse "${test}")
   set_tests_properties(reuse_${test} PROPERTIES
     ENVIRONMENT "CODER_V53_AUTO=1;CODER_V52_CODE=1;CODER_V54_REUSE_ZH=1;CODER_V55_REUSE=1;CODER_V52_MIN_MATCH=8")

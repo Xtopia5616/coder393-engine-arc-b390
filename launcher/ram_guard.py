@@ -35,7 +35,7 @@ class MemoryGuard:
 
 
 @contextmanager
-def monitor():
+def monitor(*, stats=None):
     """Open the Windows low-memory notification handle only during a real run."""
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel.CreateMemoryResourceNotification.argtypes = [ctypes.c_int]
@@ -56,7 +56,10 @@ def monitor():
             raise ctypes.WinError(ctypes.get_last_error())
         if not kernel.QueryMemoryResourceNotification(handle, ctypes.byref(low)):
             raise ctypes.WinError(ctypes.get_last_error())
-        return guard.check(status.available_physical >> 20, bool(low.value))
+        free = status.available_physical >> 20
+        if stats is not None:
+            stats["min_free_mib"] = min(free, stats.get("min_free_mib", free))
+        return guard.check(free, bool(low.value))
 
     try:
         yield sample

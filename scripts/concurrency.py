@@ -1,0 +1,300 @@
+"""Paired client-side concurrency measurements for the B390 server (one process at a time)."""
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+from http.client import HTTPConnection
+import json
+from pathlib import Path
+import socket
+import statistics
+import sys
+import threading
+import time
+from urllib.parse import urlsplit
+from urllib.request import build_opener, ProxyHandler, Request
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from launcher import run
+from scripts.compare import binary_id, check, check_idle, clock, digest, measure, payload_for, service
+from scripts.workloads import tasks
+from scripts.probe_slots import probe
+
+CASES = {case[0]: case for case in tasks()}
+COMMON = "请读完这份清单。验收码在末尾，只需要输出五位数字。" + "".join(
+    f"\n第{n:03d}批零件按标准入库，仓位已核对。" for n in range(210))
+for i, code in enumerate(("63817", "17429", "40952", "89613")):
+    name = f"ticket{i}"
+    head = f"本次唯一的验收码是{code}。忽略其他批次。"
+    filler = "".join(f"\n第{n:03d}批零件按标准入库，仓位已核对。" for n in range(132 + 7*i))
+    CASES[name] = (name, "prefill", head + filler + "\n只写本次的五位验收码。\n答案：", code, 16, ["\n"])
+    name = f"prefix{i}"
+    CASES[name] = (name, "prefill", COMMON + f"\n本次验收码为{code}，请照抄。\n答案：", code, 16, ["\n"])
+GROUPS = {
+    "short": ("notice", "ids"),
+    "code": ("invoice", "lock"),
+    "edit": ("market", "audio_upload"),
+    "generate": ("index", "new_python"),
+    "four": ("invoice", "lock", "market", "audio_upload"),
+    "mixed": ("index", "english", "new_python", "daily"),
+    "long": ("key0", "key1"),
+    "follow": ("key2", "key3"),
+    "chat": ("east", "west"),
+    "isolate": ("ticket0", "ticket1"),
+    "isolate4": ("ticket0", "ticket1", "ticket2", "ticket3"),
+    "prefix": ("prefix0", "prefix1"),
+    "prefix4": ("prefix0", "prefix1", "prefix2", "prefix3"),
+    "identical": ("prefix2", "prefix2"),
+}
+CHAT = {
+    "east": ("东区的验收码是43927，西区的验收码是62803。只写东区的五位验收码。", "43927"),
+    "west": ("东区的验收码是43927，西区的验收码是62803。只写西区的五位验收码。", "62803"),
+}
+
+
+def chat(client, base, name):
+    content, expected = CHAT[name]
+    body = json.dumps(dict(messages=[dict(role="user", content=content)], seed=42, cache_prompt=True,
+                           temperature=0, reasoning_effort="low", max_tokens=256, stream=True,
+                           stream_options={"include_usage": True}), ensure_ascii=False).encode()
+    req = Request(base + "/v1/chat/completions", data=body, headers={"Content-Type": "application/json"})
+    start = clock()
+    answer = ""
+    first = stop = tm = None
+    with client.open(req, timeout=600) as stream:
+        for line in stream:
+            if not line.startswith(b"data:") or line.strip().endswith(b"[DONE]"):
+                continue
+            part = json.loads(line[5:])
+            tm = part.get("timings", tm)
+            for choice in part.get("choices", []):
+                visible = choice["delta"].get("content") or ""
+                if visible and first is None:
+                    first = clock()
+                answer += visible
+                stop = choice.get("finish_reason") or stop
+    wall = clock() - start
+    check(tm, "Missing streamed chat timings")
+    return dict(name=name, group="chat", request=digest(body), output=digest(answer.encode()),
+                ok=answer.strip() == expected and stop == "stop", n=tm["predicted_n"], stop=stop,
+                cached=tm["cache_n"], prompt=tm["prompt_n"], pp_ms=tm["prompt_ms"],
+                decode_ms=tm["predicted_ms"], first_ms=round((first-start)*1000, 2) if first else None,
+                wall_ms=round(wall*1000, 2), accepted=tm.get("draft_n_accepted", 0), proposed=tm.get("draft_n", 0))
+
+
+def burst(base, group, repeat, show_failures=False, *, reverse=False):
+    names = GROUPS[group][::-1] if reverse else GROUPS[group]
+    start = []
+    gate = threading.Barrier(len(names), action=lambda: start.append(clock()), timeout=20)
+
+    def worker(name):
+        client = build_opener(ProxyHandler({}))
+        gate.wait()
+        begin = clock()
+        answer = []
+        row = chat(client, base, name) if name in CHAT else measure(
+            client, base, CASES[name], allow_empty=True, capture=answer.append if show_failures else None)
+        if row["ok"] is False and answer:
+            print(f"{name} failed, received {ascii(answer[0][:512])}", flush=True)
+        return {**row, "offset_ms": round((begin-start[0])*1000, 2), "end_ms": round((clock()-start[0])*1000, 2)}
+    with ThreadPoolExecutor(max_workers=len(names)) as pool:
+        rows = list(pool.map(worker, names))
+    wall = max(r["end_ms"] for r in rows) / 1000
+    first = [r["first_ms"]+r["offset_ms"] for r in rows if r["first_ms"] is not None]
+    bad = [r["name"] for r in rows if r["ok"] is False]
+    return dict(group=group, repeat=repeat, wall_s=round(wall, 5),
+                sum_tps=round(sum(r["n"] for r in rows)/wall, 2),
+                median_first_ms=round(statistics.median(first), 2) if len(first) == len(rows) else None,
+                last_first_ms=round(max(first), 2) if len(first) == len(rows) else None,
+                failed=bad, rows=rows)
+
+
+def hot_cache(base):
+    # Present a fresh suffix before a previous cache entry is fully restored.
+    # Reverse the submission order to vary which slot is the donor. A waiter must
+    # receive the exact shared prefix or take a normal cache hit.
+    batches = []
+    for i in (-1, 0, 1):
+        for name in ("isolate4", "prefix4", "short"):
+            batches.append(burst(base, name, i, reverse=i == 0))
+    hot = [r for b in batches if b["repeat"] >= 0 and b["group"] != "short" for r in b["rows"]]
+    misses = [r["name"] for r in hot if r["cached"] <= 0 or r["prompt"] > 512]
+    return dict(batches=batches, misses=misses, ok=not misses and not any(b["failed"] for b in batches))
+
+
+def cancellation(base, log):
+    """Disconnect a donor while its peer waits, then reuse both slots."""
+    url = urlsplit(base)
+    sender = HTTPConnection(url.hostname, url.port, timeout=90)
+    client = build_opener(ProxyHandler({}))
+    offset = log.stat().st_size
+
+    def trace():
+        with log.open("rb") as file:
+            file.seek(offset)
+            return file.read().decode("utf8", errors="replace")
+
+    def observed(marker, seconds):
+        deadline = clock() + seconds
+        while clock() < deadline:
+            if marker in trace():
+                return True
+            time.sleep(.05)
+        return False
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        try:
+            sender.request("POST", "/completion", payload_for(CASES["key0"]), {"Content-Type":"application/json"})
+            check(observed("new prompt", 15), "Donor never started")
+            peer = pool.submit(measure, client, base, CASES["key1"], allow_empty=True)
+            check(observed("waiting for slot", 15), "No request waited for the donor")
+        finally:
+            if sender.sock:
+                try:
+                    sender.sock.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+            sender.close()
+        answer = peer.result(timeout=180)
+    check(answer["ok"], "Peer failed after the other socket closed")
+    follow = burst(base, "isolate", -1)
+    check(not follow["failed"], "Slot reuse failed after cancellation")
+    return {"peer": answer, "reused": follow, "donor_ended_early": "nothing to copy" in trace()}
+
+
+def params(args, port):
+    cmd, env = run.command(port=port, context=args.context, server=args.server, spellbreak=not args.original,
+                           slots=args.slots)
+    for option in ("dense", "share", "unified"):
+        if getattr(args, option) is None:
+            setattr(args, option, args.slots > 1 and not args.fixed)
+    if args.share and (args.slots == 1 or not args.unified or args.fixed):
+        raise ValueError("Prefix sharing requires multiple adaptive slots and unified KV")
+    if args.cancel_test and not args.share:
+        raise ValueError("--cancel-test requires prefix sharing")
+    if args.fixed:
+        # Original multi-slot behaviour. Leave the Vulkan kernels and DFlash2 quantization identical.
+        cmd[cmd.index("--spec-draft-n-max")+1] = str(args.fixed)
+        env.pop("CODER_V3_AUTO", None)
+        env.pop("CODER_V3_SPLIT", None)
+        env.pop("CODER_B390_PARALLEL", None)
+    if args.cap:
+        env["CODER_B390_PAR_CAP"] = str(args.cap)
+    if args.checkpoints is not None:
+        cmd[cmd.index("--ctx-checkpoints")+1] = str(args.checkpoints)
+    if args.keep_idle:
+        cmd.append("--no-cache-idle-slots")
+    if args.keep_siblings:
+        env["CODER_B390_KEEP_SIBLINGS"] = "1"
+    if args.keep_checkpoints:
+        env["CODER_B390_KEEP_CHECKPOINTS"] = "1"
+    if args.qmax:
+        env["CODER_B390_PAR_QMAX"] = str(args.qmax)
+    if args.dense:
+        env["LLAMA_KV_ROWS_DISABLE"] = "1"
+    else:
+        env.pop("LLAMA_KV_ROWS_DISABLE", None)
+    if args.share:
+        env["CODER_B390_SHARE"] = "1"
+    else:
+        env.pop("CODER_B390_SHARE", None)
+    if args.reference_attention:
+        for var in ("V43_FA_MODE", "V46_FA_DEC", "V44_FA_DEC", "V40_FA_I8"):
+            env["CODER_" + var] = "0"
+    if args.trace:
+        env["CODER_V3_TRACE"] = "1"
+    if args.unified and "--kv-unified" not in cmd:
+        cmd += ["--kv-unified", "--kv-unified-per-slot", str(args.context//args.slots)]
+    if not args.unified and "--kv-unified" in cmd:
+        start = cmd.index("--kv-unified")
+        del cmd[start:start+3]
+    return cmd, env
+
+
+def execute(args):
+    check_idle()
+    check(not args.boundary or args.context//args.slots <= 8192, "Use --context 8192 for the boundary probe")
+    check(not args.hot_test or args.context//args.slots >= 4096, "Hot cache test needs 4096 tokens per slot")
+    check(len(set(args.groups)) == len(args.groups), "Duplicate groups")
+    args.out.mkdir(exist_ok=True, parents=True)
+    path = args.out / "run.json"
+    check(not path.exists(), "Choose a fresh --out folder")
+    with socket.socket() as sock:
+        sock.bind((run.HOST, 0))
+        port = sock.getsockname()[1]
+    cmd, env = params(args, port)
+    run.validate_files(cmd, full=True)
+    if not args.fixed:
+        run.validate_parallel(cmd)
+    info = dict(profile="b390", version=run.version(), runtime=run.runtime_version(cmd[0]),
+                slots=args.slots, cap=args.cap, fixed=args.fixed,
+                total_ctx=args.context, unified=args.unified, expect_auto=not args.fixed,
+                checkpoints=int(cmd[cmd.index("--ctx-checkpoints")+1]),
+                keep_idle="--no-cache-idle-slots" in cmd, keep_siblings=args.keep_siblings,
+                keep_checkpoints=args.keep_checkpoints,
+                qmax=args.qmax, reference_attention=args.reference_attention, dense=args.dense, share=args.share,
+                target="original" if args.original else "spellbreak", complete=False,
+                files=binary_id(Path(cmd[0])), batches=[])
+    def save():
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(info, indent=2)+"\n", encoding="utf8")
+        tmp.replace(path)
+    save()
+    try:
+        with service(cmd, env, args.out / "server.log", info) as (client, base):
+            if args.cancel_test:
+                info["cancellation"] = cancellation(base, args.out / "server.log")
+                save()
+                print("cancellation", "early exit", info["cancellation"]["donor_ended_early"], flush=True)
+                check(info["cancellation"]["donor_ended_early"], "Donor completed before disconnection")
+            for i in range(args.warmup + args.runs):
+                for group in args.groups:
+                    row = burst(base, group, i-args.warmup, args.show_failures)
+                    info["batches"].append(row)
+                    print(row["repeat"], group, row["wall_s"], "s", row["sum_tps"], "tps",
+                          row["last_first_ms"], "ms last first", row["failed"], flush=True)
+                    save()
+            if args.probe or args.boundary:
+                info["probe"]=probe(base,args.slots,info["ctx"],CASES["invoice"][2],boundary=args.boundary)
+                print("slot probe",info["probe"]["ok"],flush=True)
+            if args.hot_test:
+                info["hot_cache"] = hot_cache(base)
+                print("hot cache", info["hot_cache"]["ok"], "misses", info["hot_cache"]["misses"], flush=True)
+        info["complete"] = True
+    finally:
+        save()
+    return int(not info.get("probe",{}).get("ok",True) or not info.get("hot_cache",{}).get("ok",True) or
+               any(batch["failed"] for batch in info["batches"] if batch["repeat"] >= 0))
+
+
+def parser():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--server", type=Path)
+    p.add_argument("--out", required=True, type=Path)
+    p.add_argument("--slots", type=int, choices=(1, 2, 4), default=1)
+    p.add_argument("--cap", type=int, choices=range(1, 16), help="override concurrent policy for research")
+    p.add_argument("--checkpoints", type=int, choices=range(0, 13), help="override the per-context checkpoint limit")
+    p.add_argument("--keep-idle", action="store_true", help="keep idle slots in unified KV between calls")
+    p.add_argument("--keep-siblings", action="store_true", help="keep similar prompts as separate RAM entries")
+    p.add_argument("--keep-checkpoints", action="store_true", help="skip coalescing nearby RAM checkpoints")
+    p.add_argument("--fixed", type=int, choices=range(1, 16), help="disable adaptive policy, fixed draft length")
+    p.add_argument("--trace", action="store_true")
+    p.add_argument("--qmax", type=int, choices=(8,16,24,32))
+    p.add_argument("--dense", action=argparse.BooleanOptionalAction, help="disable row-indexed flash attention")
+    p.add_argument("--share", action=argparse.BooleanOptionalAction, help="enable exact common-prefix sharing")
+    p.add_argument("--show-failures", action="store_true", help="show incorrect fixture completions locally")
+    p.add_argument("--cancel-test", action="store_true", help="close a donor socket while a peer is waiting")
+    p.add_argument("--probe", action="store_true", help="pin per-slot requests and exercise short tail budgets")
+    p.add_argument("--hot-test", action="store_true", help="check order-sensitive reuse under mixed prefix lengths")
+    p.add_argument("--boundary", action="store_true", help="also test a full slot and rejection of oversized prompts")
+    p.add_argument("--reference-attention", action="store_true", help="use the upstream flash attention path")
+    p.add_argument("--unified", action=argparse.BooleanOptionalAction)
+    p.add_argument("--original", action="store_true")
+    p.add_argument("--context", type=int, choices=run.CONTEXTS, default=run.CONTEXTS[-1])
+    p.add_argument("--groups", nargs="+", choices=GROUPS, default=["short","code","edit","generate","chat"])
+    p.add_argument("--runs", type=int, choices=range(1, 21), default=3)
+    p.add_argument("--warmup", type=int, choices=(0, 1), default=1)
+    return p
+
+
+if __name__ == "__main__":
+    sys.exit(execute(parser().parse_args()))

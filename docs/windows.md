@@ -4,7 +4,7 @@
 
 ## 1. 下载并解压
 
-下载 **[v1.0.2 Windows x64 ZIP](https://github.com/Xtopia5616/coder393-on-intel-arc-b390/releases/download/v1.0.2/coder393-on-intel-arc-b390-v1.0.2-windows-x64.zip)** 和 [SHA-256 校验文件](https://github.com/Xtopia5616/coder393-on-intel-arc-b390/releases/download/v1.0.2/coder393-on-intel-arc-b390-v1.0.2-windows-x64.zip.sha256)。在 [Release 页面](https://github.com/Xtopia5616/coder393-on-intel-arc-b390/releases/tag/v1.0.2)手动选择时，选文件名以 `windows-x64.zip` 结尾的附件。GitHub 自动生成的 `Source code` 压缩包只含源码。
+下载 **[v1.0.2 Windows x64 ZIP](https://github.com/Xtopia5616/coder393-engine-arc-b390/releases/download/v1.0.2/coder393-on-intel-arc-b390-v1.0.2-windows-x64.zip)** 和 [SHA-256 校验文件](https://github.com/Xtopia5616/coder393-engine-arc-b390/releases/download/v1.0.2/coder393-on-intel-arc-b390-v1.0.2-windows-x64.zip.sha256)。在 [Release 页面](https://github.com/Xtopia5616/coder393-engine-arc-b390/releases/tag/v1.0.2)手动选择时，选文件名以 `windows-x64.zip` 结尾的附件。GitHub 自动生成的 `Source code` 压缩包只含源码。
 
 - 适用环境为 Windows x64、Intel Arc B390、支持 Vulkan 的 Intel 显卡驱动和 [Microsoft Visual C++ v14 x64 运行库](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-170)。若缺少 `VCOMP140.dll`、`MSVCP140.dll` 或 `VCRUNTIME140.dll`，请安装[微软 x64 运行库](https://aka.ms/vc14/vc_redist.x64.exe)。
 - ZIP 约 28 MB，包含服务程序、八个 DLL、[嵌入式 Python 3.14.11](https://www.python.org/downloads/release/python-31411/)、启动脚本和许可文件。无需另装 Python、Git、Visual Studio、CMake、Ninja、PowerShell 7 或 Vulkan SDK。

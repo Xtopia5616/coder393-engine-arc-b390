@@ -64,7 +64,7 @@ class WindowsPackageTests(unittest.TestCase):
         target, = out.glob("*.zip")
         expected = f"{sha256(target.read_bytes()).hexdigest()}  {target.name}\n"
         self.assertEqual(Path(str(target) + ".sha256").read_bytes(), expected.encode())
-        folder = f"coder393-b390-v{pack.run.version()}/"
+        folder = "coder393-engine-arc-b390/"
         with ZipFile(target) as archive:
             names = {*pack.APP_FILES, *pack.WINDOWS_FILES, "launcher/portable.py", "python/python.exe",
                      "models/README.txt", "licenses/third-party/notice.txt"}
@@ -88,7 +88,7 @@ class WindowsPackageTests(unittest.TestCase):
             with self.subTest(suffix=suffix):
                 out = self.root / ("dist" + suffix)
                 out.mkdir()
-                saved = out / f"coder393-on-intel-arc-b390-v{pack.run.version()}-windows-x64{suffix}"
+                saved = out / f"coder393-engine-arc-b390-v{pack.run.version()}-windows-x64{suffix}"
                 saved.write_bytes(b"original")
                 with self.assertRaises(FileExistsError):
                     self.make_package(out)

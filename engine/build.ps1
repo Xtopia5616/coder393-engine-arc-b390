@@ -98,6 +98,7 @@ if ($PrepareOnly) { return }
 Enter-B390Tools
 $env:CMAKE_BUILD_PARALLEL_LEVEL = "$Jobs"
 $options = @('-G', 'Ninja', '-S', $source, '-B', $build,
+    "-DCMAKE_PROJECT_llama.cpp_INCLUDE:FILEPATH=$PSScriptRoot/msvc-includes.cmake",
     '-DCMAKE_BUILD_TYPE=Release', '-DBUILD_SHARED_LIBS=ON', '-DGGML_BACKEND_DL=ON',
     '-DGGML_NATIVE=OFF', '-DGGML_VULKAN=ON', '-DGGML_VULKAN_SHADERC_SHARED=OFF',
     '-DLLAMA_BUILD_TESTS=OFF', '-DLLAMA_BUILD_EXAMPLES=OFF', '-DLLAMA_BUILD_APP=OFF',
@@ -126,4 +127,5 @@ foreach ($name in $artifacts) {
     Copy-Item -LiteralPath (Join-Path $bin $name) -Destination $runtime -Force
 }
 Invoke-B390Tool (Join-Path $runtime 'llama-server.exe') @('--version')
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot '../VERSION') -Destination $runtime -Force
 Write-Host "Built Coder393 backend in $runtime"

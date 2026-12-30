@@ -1,6 +1,8 @@
 // Exercise the compiled reuse policy against a deterministic token stream.
 #include "auto_policy.h"
+#include "parallel.h"
 #include <cstdio>
+#include <list>
 #include <cstdlib>
 #include <stdexcept>
 #include <string>
@@ -91,7 +93,87 @@ static int once(const llama_tokens & src, int n, bool wide = true, float temp = 
 
 static void run(const std::string & name) {
     auto src = source();
-    if (name == "line_start") {
+    if (name == "parallel_profile") {
+        REQUIRE(!b390::parallel_profile(1, "1"));
+        REQUIRE(!b390::parallel_profile(2, nullptr));
+        REQUIRE(!b390::parallel_profile(2, ""));
+        REQUIRE(!b390::parallel_profile(4, "2"));
+        REQUIRE(!b390::parallel_profile(2, "2extra"));
+        REQUIRE(!b390::parallel_profile(3, "3"));
+        REQUIRE(b390::parallel_profile(2, "2"));
+        REQUIRE(b390::parallel_profile(4, "4"));
+    } else if (name == "donor_restore") {
+        REQUIRE(b390::donor_past(0, 500) == 0);
+        REQUIRE(b390::donor_past(9000, -1) == 9000);
+        REQUIRE(b390::donor_past(9500, 9500) == 9499);
+        REQUIRE(b390::donor_past(9501, 9497) == 9496);
+        REQUIRE(b390::donor_past(9400, 9497) == 9400);
+        REQUIRE(b390::donor_past(1, 1) == 0);
+    } else if (name == "checkpoint_coalesce") {
+        struct point { int n_tokens, pos_min, pos_max; };
+        const point early { 500, 0, 499 }, start { 1000, 0, 999 }, split { 1002, 0, 1001 };
+        const point mid { 1032, 0, 1031 }, far { 1033, 0, 1032 };
+        std::list<const point *> live { &early, &start, &split, &mid, &far };
+        auto copy = live;
+        b390::thin_checkpoints(copy, -1, -1);
+        REQUIRE(copy == (std::list<const point *>{ &early, &start, &far }));
+        REQUIRE(live.size() == 5);
+        b390::thin_checkpoints(live, 1002, 1032);
+        REQUIRE(live == (std::list<const point *>{ &early, &start, &split, &mid }));
+        std::list<const point *> empty;
+        b390::thin_checkpoints(empty, -1, -1);
+        REQUIRE(empty.empty());
+        const point older { 1001, 1, 1000 };
+        // Restores can arrive out of order. Keep a wider SWA range.
+        std::list<const point *> unordered { &split, &older };
+        b390::thin_checkpoints(unordered, -1, -1);
+        REQUIRE(unordered.size() == 2 && unordered.front() == &older);
+    } else if (name == "sibling_cache") {
+        REQUIRE(b390::sibling_suffix(9507, 9512, 9497));
+        REQUIRE(b390::sibling_suffix(1088, 1024, 1024));
+        REQUIRE(!b390::sibling_suffix(1089, 1024, 1024));
+        REQUIRE(!b390::sibling_suffix(9507, 9512, 4));
+        REQUIRE(!b390::sibling_suffix(250, 250, 240));
+        REQUIRE(!b390::sibling_suffix(1050, 1070, 1055));
+        REQUIRE(b390::sibling_checkpoint(9500, 8988, 512));
+        REQUIRE(!b390::sibling_checkpoint(9500, 8987, 512));
+        REQUIRE(!b390::sibling_checkpoint(9500, 9501, 512));
+        REQUIRE(!b390::sibling_checkpoint(9500, 0, 512));
+    } else if (name == "parallel_width") {
+        b390::batch_width w;
+        REQUIRE(w.select() == 0);
+        w.add(30, 6);
+        REQUIRE(w.select(15) == 6);
+        w.add(12, 4);
+        REQUIRE(w.select() == 4 && w.select(7) == 7 && w.select(15) == 12);
+        w.add(2, 6);
+        REQUIRE(w.select(6) == 2 && w.select() == 2);
+        w.add(0, 6);
+        REQUIRE(w.select() == 0);
+        for (int i = 1; i <= 15; ++i) {
+            for (int j = 1; j <= 15; ++j) {
+                b390::batch_width a,b;
+                a.add(i,6); a.add(j,6);
+                b.add(j,6); b.add(i,6);
+                REQUIRE(a.select() == b.select());
+                REQUIRE(a.select() > 0 && a.select() <= i && a.select() <= j && a.select() <= 6);
+            }
+        }
+    } else if (name == "multi_isolation") {
+        std::vector<State> slots(4);
+        for (size_t i = 0; i < slots.size(); ++i) {
+            auto unique = src;
+            for (size_t j = 2; j < unique.size(); ++j) unique[j] += int(100 * i);
+            slots[i].begin(unique);
+            REQUIRE(offer(slots[i], llama_tokens(unique.begin()+2, unique.begin()+10), 10) == 15);
+        }
+        slots[2].accept(8);
+        slots[1].begin(src);
+        REQUIRE(slots[0].pending == 15 && slots[3].pending == 15);
+        REQUIRE(slots[2].previous55.verified == 8);
+        REQUIRE(slots[0].source[10] != slots[3].source[10]);
+        REQUIRE(!slots[1].pending && !slots[1].previous55.verified);
+    } else if (name == "line_start") {
         for (int marker : {1,2,3}) {
             src[1] = marker;
             REQUIRE(once(src,8) == 15);

@@ -125,7 +125,7 @@ index 078bfd984f424573199841633a7fb419ea5d5591..2e75f5640075793254a2d23c7f7534e9
          }
  
 diff --git a/common/speculative.cpp b/common/speculative.cpp
-index c91ab11c3c7dc404ba8df72b0b8eaff43c856fe6..04b4c13bd3af6a5b9be4dd23a71194b6fff5e69f 100644
+index c91ab11c3c7dc404ba8df72b0b8eaff43c856fe6..03b3c5aab050ebeb7005dc5e8ab07d4c5324069a 100644
 --- a/common/speculative.cpp
 +++ b/common/speculative.cpp
 @@ -1,4 +1,10 @@
@@ -139,7 +139,7 @@ index c91ab11c3c7dc404ba8df72b0b8eaff43c856fe6..04b4c13bd3af6a5b9be4dd23a71194b6
  
  #include "common.h"
  #include "ggml.h"
-@@ -1689,8 +1695,429 @@ public:
+@@ -1689,17 +1695,440 @@ public:
  };
  
  // DFlash2: walks the lattice of the selector over the top-k candidates of the block
@@ -420,7 +420,7 @@ index c91ab11c3c7dc404ba8df72b0b8eaff43c856fe6..04b4c13bd3af6a5b9be4dd23a71194b6
 +
 +
 +    const bool audit54 = std::getenv("CODER_V54_AUDIT") != nullptr;
-+    forecast55 model55;
++    std::vector<forecast55> models55;
 +    bool pending54 = false;
 +    float first54[288] = {};
 +    const float v54_bias = v52_dp_option("CODER_V54_BIAS", 0.0f, 0.0f, 2.0f);
@@ -528,7 +528,7 @@ index c91ab11c3c7dc404ba8df72b0b8eaff43c856fe6..04b4c13bd3af6a5b9be4dd23a71194b6
 +        return true;
 +    }
 +
-+    v52_code_state code_state;
++    std::vector<v52_code_state> copies;
      int32_t selector_top_k = 0;
 +    struct window {
 +        int cap=15, rounds=0, accepted=0, total=0, last=0, skip=0, delay=96;
@@ -537,7 +537,7 @@ index c91ab11c3c7dc404ba8df72b0b8eaff43c856fe6..04b4c13bd3af6a5b9be4dd23a71194b6
 +    const bool backoff = std::getenv("CODER_BACKOFF") != nullptr;
 +    std::vector<window> windows;
 +    void accept(llama_seq_id id, uint16_t n, bool other) override {
-+        if (n_seq == 1 && id == 0 && !other) code_state.accept(n);
++        if (!other && id >= 0 && size_t(id) < copies.size()) copies[id].accept(n);
 +        if (!adaptive || other) return;
 +        auto & w=windows.at(id);
 +        if (!w.last) return;
@@ -569,22 +569,27 @@ index c91ab11c3c7dc404ba8df72b0b8eaff43c856fe6..04b4c13bd3af6a5b9be4dd23a71194b6
  
      // probabilistic drafting: one generator per sequence and the seed it was last seeded with (-1: reseed)
      std::vector<std::mt19937> dflash2_rng;
-@@ -1700,6 +2127,7 @@ struct common_speculative_impl_draft_dflash2 final : public common_speculative_i
-         : common_speculative_impl_draft_dflash(params, n_seq, COMMON_SPECULATIVE_TYPE_DRAFT_DFLASH2)
+     std::vector<int64_t>      dflash2_seed;
+ 
+     common_speculative_impl_draft_dflash2(const common_params_speculative & params, uint32_t n_seq)
+-        : common_speculative_impl_draft_dflash(params, n_seq, COMMON_SPECULATIVE_TYPE_DRAFT_DFLASH2)
++        : common_speculative_impl_draft_dflash(params, n_seq, COMMON_SPECULATIVE_TYPE_DRAFT_DFLASH2),
++          models55(n_seq), copies(n_seq)
      {
          selector_top_k = llama_model_dflash_selector_top_k(llama_get_model(this->params.ctx_dft));
 +        windows.resize(n_seq);
          dflash2_rng.resize(n_seq);
          dflash2_seed.assign(n_seq, -1);
  
-@@ -1715,7 +2143,17 @@ struct common_speculative_impl_draft_dflash2 final : public common_speculative_i
+@@ -1715,7 +2144,18 @@ struct common_speculative_impl_draft_dflash2 final : public common_speculative_i
      void begin(llama_seq_id seq_id, const llama_tokens & prompt) override {
          if (seq_id >= 0 && seq_id < (llama_seq_id) n_seq) {
              // reseed per request rather than per round, or two identical requests differ
++            auto & model55 = models55[seq_id];
 +            model55.reset();
 +            model55.origin=int(prompt.size());
 +            pending54=false;
-+            if (n_seq == 1) code_state.begin(prompt);
++            if (n_seq == 1 || std::getenv("CODER_B390_PARALLEL")) copies[seq_id].begin(prompt);
              dflash2_seed[seq_id] = -1;
 +        #ifdef _WIN32
 +        static auto fn_uv = (void (*)(const int32_t *, size_t))GetProcAddress(GetModuleHandleA("llama.dll"), "b390_dflash_update_vocab");
@@ -595,14 +600,16 @@ index c91ab11c3c7dc404ba8df72b0b8eaff43c856fe6..04b4c13bd3af6a5b9be4dd23a71194b6
          }
  
          common_speculative_impl_draft_dflash::begin(seq_id, prompt);
-@@ -1741,10 +2179,27 @@ struct common_speculative_impl_draft_dflash2 final : public common_speculative_i
+@@ -1741,10 +2181,29 @@ struct common_speculative_impl_draft_dflash2 final : public common_speculative_i
  
              const int32_t n = (int32_t) dp.pos0;
  
 -            const int32_t n_draft = params.n_max;
 -            const int32_t n_block_tokens = n_draft + 1;
 +            auto & w=windows[seq_id];
-+            model55.discard();
++            models55[seq_id].discard();
++            auto & code_state = copies[seq_id];
++            if (n_seq > 1) code_state.allow_wide = dp.allow_parallel_copy;
 +            pending54=false;
 +            if (adaptive && w.skip>0) {
 +                --w.skip;
@@ -611,7 +618,7 @@ index c91ab11c3c7dc404ba8df72b0b8eaff43c856fe6..04b4c13bd3af6a5b9be4dd23a71194b6
 +            const int32_t n_draft = dp.size_dflash2_block && dp.n_max > 0 ? std::min(params.n_max, dp.n_max) :
 +                                    adaptive ? std::min(params.n_max,w.cap) : params.n_max;
 +            if (adaptive) w.last=dp.n_max>0 ? std::min(dp.n_max,n_draft) : n_draft;
-+            if (n_seq == 1 && !adaptive && dp.size_dflash2_block &&
++            if ((n_seq == 1 || dp.allow_parallel_copy) && !adaptive && dp.size_dflash2_block &&
 +                !(params.probabilistic && dp.result_q) && params.p_min <= 0.0f &&
 +                n_draft >= params.n_min && code_state.propose(dp, n_draft, params.ctx_tgt)) {
 +                continue;
@@ -626,7 +633,7 @@ index c91ab11c3c7dc404ba8df72b0b8eaff43c856fe6..04b4c13bd3af6a5b9be4dd23a71194b6
              for (int32_t i = 0; i < n_block_tokens; ++i) {
                  batch.add(i == 0 ? dp.id_last : mask_token_id, n + i, seq_id, false);
              }
-@@ -1790,14 +2245,69 @@ struct common_speculative_impl_draft_dflash2 final : public common_speculative_i
+@@ -1790,14 +2249,70 @@ struct common_speculative_impl_draft_dflash2 final : public common_speculative_i
              std::vector<float>   probs;
              std::vector<int32_t> sorted_idx;
  
@@ -635,6 +642,7 @@ index c91ab11c3c7dc404ba8df72b0b8eaff43c856fe6..04b4c13bd3af6a5b9be4dd23a71194b6
 +                n_block_tokens > 2 && n_block_tokens <= 16 && v52_dp_weight > 0.0f &&
 +                v52_dp_plan(lattice + (size_t) beg * n_embd_dec, n_embd_dec, n_block_tokens,
 +                            llama_model_get_vocab(llama_get_model(params.ctx_tgt)), v52_choices);
++            auto & model55 = models55[seq_id];
 +            const llama_vocab * eligible55 = (v54_bias > 0.0f || model55.on()) && !sample && !dp.result_q &&
 +                dp.temp <= 0.0f && params.p_min <= 0.0f && dp.prompt && result.empty() &&
 +                dp.prompt->size() == size_t(dp.pos0) && dp.prompt->size() >= 12
@@ -645,7 +653,7 @@ index c91ab11c3c7dc404ba8df72b0b8eaff43c856fe6..04b4c13bd3af6a5b9be4dd23a71194b6
 +                pending54 = true;
 +            }
 +            const auto * v54_vocab = v54_bias>0 ? eligible55 : nullptr;
-+            if (model55.on() && n_seq==1 && dp.size_dflash2_block && eligible55 &&
++            if (model55.on() && dp.size_dflash2_block && eligible55 &&
 +                !v52_plan && !sample && !params.probabilistic && selector_top_k==16 &&
 +                !dp.result_q && dp.temp<=0.0f && params.p_min<=0) {
 +                model55.begin(eligible55,*dp.prompt,dp.id_last,n_block_tokens-1,
@@ -698,7 +706,7 @@ index c91ab11c3c7dc404ba8df72b0b8eaff43c856fe6..04b4c13bd3af6a5b9be4dd23a71194b6
                  if (params.p_min > 0.0f || sample) {
                      // softmax(scores / temp) at the argmax, i.e. 1 / sum(exp((s_k - s_max) / temp))
                      probs.resize(top_k);
-@@ -1840,6 +2350,9 @@ struct common_speculative_impl_draft_dflash2 final : public common_speculative_i
+@@ -1840,6 +2355,9 @@ struct common_speculative_impl_draft_dflash2 final : public common_speculative_i
                  result.push_back((llama_token) row[predecessor]);
              }
  
@@ -708,7 +716,7 @@ index c91ab11c3c7dc404ba8df72b0b8eaff43c856fe6..04b4c13bd3af6a5b9be4dd23a71194b6
              if (result.size() < (size_t) params.n_min) {
                  result.clear();
                  if (sample) {
-@@ -2558,6 +3071,8 @@ struct common_speculative_impl_ngram_simple : public common_speculative_impl {
+@@ -2558,6 +3076,8 @@ struct common_speculative_impl_ngram_simple : public common_speculative_impl {
              }
  
              *dp.result = common_ngram_simple_draft(config, *dp.prompt, dp.id_last);
@@ -717,16 +725,16 @@ index c91ab11c3c7dc404ba8df72b0b8eaff43c856fe6..04b4c13bd3af6a5b9be4dd23a71194b6
          }
      }
  
-@@ -3720,6 +4235,74 @@ void common_speculative_draft(common_speculative * spec) {
+@@ -3720,6 +4240,74 @@ void common_speculative_draft(common_speculative * spec) {
      }
  }
  
-+void coder55_feedback(common_speculative * spec, llama_context * ctx,
++void coder55_feedback(common_speculative * spec, llama_seq_id seq, llama_context * ctx,
 +                      const std::vector<int32_t> & batch, const std::vector<llama_token> & ids) {
-+    if (!spec || spec->impls.size()!=1 || spec->dparams.size()!=1 ||
++    if (!spec || spec->impls.size()!=1 || seq < 0 || size_t(seq) >= spec->dparams.size() ||
 +        spec->impls.front()->type!=COMMON_SPECULATIVE_TYPE_DRAFT_DFLASH2) return;
 +    auto & df=static_cast<common_speculative_impl_draft_dflash2 &>(*spec->impls.front());
-+    df.model55.observe(ctx,batch,ids);
++    df.models55[seq].observe(ctx,batch,ids);
 +}
 +
 +void coder54_observe(common_speculative * spec, llama_token confirmed) {
@@ -753,10 +761,10 @@ index c91ab11c3c7dc404ba8df72b0b8eaff43c856fe6..04b4c13bd3af6a5b9be4dd23a71194b6
 +    LOG_INF("v54-audit rank=%d mask=%u\n", rank, mask);
 +}
 +
-+void coder53_record(common_speculative * spec, int proposed, int accepted, int committed, int64_t us) {
-+    if (!spec || spec->impls.size() != 1 || spec->dparams.size() != 1 ||
++void coder53_record(common_speculative * spec, llama_seq_id seq, int proposed, int accepted, int committed, int64_t us) {
++    if (!spec || spec->impls.size() != 1 || seq < 0 || size_t(seq) >= spec->dparams.size() ||
 +        spec->impls.front()->type != COMMON_SPECULATIVE_TYPE_DRAFT_DFLASH2) return;
-+    auto & state = static_cast<common_speculative_impl_draft_dflash2 &>(*spec->impls.front()).code_state;
++    auto & state = static_cast<common_speculative_impl_draft_dflash2 &>(*spec->impls.front()).copies[seq];
 +    if (!state.automatic || !state.active) return;
 +    auto & p = state.policy;
 +    const bool copied = p.offer != 0;
@@ -772,15 +780,15 @@ index c91ab11c3c7dc404ba8df72b0b8eaff43c856fe6..04b4c13bd3af6a5b9be4dd23a71194b6
 +        spec->impls.front()->type == COMMON_SPECULATIVE_TYPE_DRAFT_DFLASH2) {
 +        auto & df = static_cast<common_speculative_impl_draft_dflash2 &>(*spec->impls.front());
 +        auto & dp = spec->dparams.front();
-+        if (df.code_state.active && df.params.n_max >= 15 && df.block_size >= 16 &&
++        if (df.copies[0].active && df.params.n_max >= 15 && df.block_size >= 16 &&
 +            !df.params.probabilistic && dp.drafting && dp.size_dflash2_block &&
 +            dp.n_max == 6 && !dp.result_q && dp.temp <= 0.0f) {
 +            struct reset_after_draft {
 +                bool & flag;
 +                int32_t & cap;
 +                ~reset_after_draft() { flag = false; cap = 6; }
-+            } reset{df.code_state.allow_wide, dp.n_max};
-+            df.code_state.allow_wide = true;
++            } reset{df.copies[0].allow_wide, dp.n_max};
++            df.copies[0].allow_wide = true;
 +            common_speculative_draft(spec);
 +            return dp.n_max == 15;
 +        }
@@ -793,15 +801,18 @@ index c91ab11c3c7dc404ba8df72b0b8eaff43c856fe6..04b4c13bd3af6a5b9be4dd23a71194b6
      common_speculative_impl * impl = spec->impl_last[seq_id];
  
 diff --git a/common/speculative.h b/common/speculative.h
-index 949114f356096c5e54352783ad279ed3fba96819..5ff0c685d84fb7abb2754ec4d76892885028d05f 100644
+index 949114f356096c5e54352783ad279ed3fba96819..401ee7dec6580953b7d7fb9259a24b1bdd89bf7e 100644
 --- a/common/speculative.h
 +++ b/common/speculative.h
-@@ -79,6 +79,8 @@ struct common_speculative_draft_params {
+@@ -79,6 +79,11 @@ struct common_speculative_draft_params {
      // the target's temp and seed, read only when the drafter samples probabilistically
      float    temp = 1.0f;
      uint32_t seed = LLAMA_DEFAULT_SEED;
 +    bool size_dflash2_block = false;
 +    int v54_block = 0;
++    // Copied spans bypass the DFlash2 lattice. Only the server can grant
++    // permission to verify a wider span than the current batch width.
++    bool allow_parallel_copy = false;
  };
  
  common_speculative_draft_params & common_speculative_get_draft_params(common_speculative * spec, llama_seq_id seq_id);
@@ -2164,7 +2175,7 @@ index 634b2e9e0c2710a2dd7c833608aad69745d869b8..63840fbfbbcb581b8a6140b2ff7f9ffc
  
  // DFlash decoder, dual-mode by batch type:
 diff --git a/src/models/dflash2.cpp b/src/models/dflash2.cpp
-index 66cb1c1798dac5957871c17077943e001a72e9b5..75965868862a37c90419430fd895fab5917eaee3 100644
+index 66cb1c1798dac5957871c17077943e001a72e9b5..06c6ee4e09f2f86fe5a5c6ea9ae05f30ddf7b8bf 100644
 --- a/src/models/dflash2.cpp
 +++ b/src/models/dflash2.cpp
 @@ -1,6 +1,8 @@
@@ -2190,7 +2201,7 @@ index 66cb1c1798dac5957871c17077943e001a72e9b5..75965868862a37c90419430fd895fab5
      const int64_t n_blocks = g.ubatch.n_seqs_unq;
      GGML_ASSERT(n_blocks > 0 && n_tokens % n_blocks == 0);
 -    GGML_ASSERT(res->t_logits->ne[1] == n_tokens);
-+    const int64_t n_logit_tok = skip_anchor ? (n_tokens - 1) : n_tokens;
++    const int64_t n_logit_tok = skip_anchor ? (n_tokens - n_blocks) : n_tokens;
 +    GGML_ASSERT(res->t_logits->ne[1] == n_logit_tok);
      if (!tokens) {
          return;
@@ -2277,15 +2288,25 @@ index 66cb1c1798dac5957871c17077943e001a72e9b5..75965868862a37c90419430fd895fab5
      ggml_build_forward_expand(g.gf, packed);
  }
  
-@@ -218,7 +242,11 @@ llama_model_dflash::graph_dflash2::graph_dflash2(const llm_graph_params & params
+@@ -218,7 +242,21 @@ llama_model_dflash::graph_dflash2::graph_dflash2(const llm_graph_params & params
      ggml_tensor * inp_tokens = build_inp_tokens();
      ggml_tensor * cur        = build_layers(inp_tokens);
  
 -    build_logits(cur);
-+    const bool skip_anchor = std::getenv("CODER_DF_SKIP_ANCHOR") && atoi(std::getenv("CODER_DF_SKIP_ANCHOR")) > 0 && ubatch.n_seqs_unq == 1 && n_tokens > 1 && inp_tokens != nullptr;
-+    ggml_tensor * cur_logits = skip_anchor
-+        ? ggml_cont_2d(ctx0, ggml_view_2d(ctx0, cur, n_embd, n_tokens - 1, cur->nb[1], cur->nb[1]), n_embd, n_tokens - 1)
-+        : cur;
++    const int64_t blocks = ubatch.n_seqs_unq;
++    const bool skip_anchor = std::getenv("CODER_DF_SKIP_ANCHOR") && atoi(std::getenv("CODER_DF_SKIP_ANCHOR")) > 0 &&
++            blocks > 0 && n_tokens > blocks && n_tokens % blocks == 0 && inp_tokens != nullptr &&
++            (blocks == 1 || std::getenv("CODER_B390_PARALLEL"));
++    ggml_tensor * cur_logits = cur;
++    if (skip_anchor) {
++        // Keep the original anchor for the convolution and first transition,
++        // but drop exactly its output projection from every sequence.
++        const int64_t stride = n_tokens / blocks;
++        ggml_tensor * body = blocks == 1
++            ? ggml_view_2d(ctx0, cur, n_embd, stride-1, cur->nb[1], cur->nb[1])
++            : ggml_view_3d(ctx0, cur, n_embd, stride-1, blocks, cur->nb[1], stride*cur->nb[1], cur->nb[1]);
++        cur_logits = ggml_cont_2d(ctx0, body, n_embd, n_tokens-blocks);
++    }
 +    build_logits(cur_logits);
  
 -    build_dflash2_selector(*this, model, inp_tokens);
@@ -2312,30 +2333,49 @@ index 4baf91aa91f8334b1ca630b38059d72cc47b6f59..d8e3937bb7a230dbda2178f3308a8ed3
      server-realtime.cpp
      server-realtime.h
 diff --git a/tools/server/server-context.cpp b/tools/server/server-context.cpp
-index f554d7ff6b0506dbdf8441bfd92dea9334fec950..67989216f9dbdf491d2608b3d8e0cdbd7f470020 100644
+index f554d7ff6b0506dbdf8441bfd92dea9334fec950..15fc00722f450a479c610172476b9007329ed279 100644
 --- a/tools/server/server-context.cpp
 +++ b/tools/server/server-context.cpp
-@@ -1,4 +1,7 @@
+@@ -1,4 +1,8 @@
  #include "server-context.h"
 +#include "b390-policy.h"
 +#include "gpu_policy_v42.h"
 +#include "adaptive54.h"
++#include "parallel.h"
  #include <atomic>
  #include <thread>
  #include "base64.hpp"
-@@ -21,6 +24,11 @@
+@@ -21,6 +25,11 @@
  #include "log.h"
  #include "sampling.h"
  #include "speculative.h"
 +bool common_speculative_draft_wide_v52(common_speculative * spec);
 +void coder54_observe(common_speculative * spec, llama_token confirmed);
-+void coder55_feedback(common_speculative * spec, llama_context * ctx,
++void coder55_feedback(common_speculative * spec, llama_seq_id seq, llama_context * ctx,
 +                      const std::vector<int32_t> & batch, const std::vector<llama_token> & ids);
-+void coder53_record(common_speculative * spec, int proposed, int accepted, int committed, int64_t us);
++void coder53_record(common_speculative * spec, llama_seq_id seq, int proposed, int accepted, int committed, int64_t us);
  #include "mtmd.h"
  #include "mtmd-helper.h"
  #include "base64.hpp"
-@@ -524,7 +532,34 @@ struct server_slot {
+@@ -436,7 +445,7 @@ struct server_slot {
+     slot_state   preempt_state = SLOT_STATE_IDLE;
+     uint64_t     preempt_epoch = 0;
+ 
+-    bool prompt_save(server_prompt_cache & prompt_cache) const {
++    bool prompt_save(server_prompt_cache & prompt_cache, const server_prompt * cache_copy = nullptr) const {
+         if (prompt.tokens.size() == 0) {
+             return false;
+         }
+@@ -451,7 +460,7 @@ struct server_slot {
+         SRV_TRC(" - saving prompt with length %d, total state size = %.3f MiB (draft: %.3f MiB)\n",
+                 (int) prompt.tokens.size(), cur_size / (1024.0 * 1024.0), cur_size_dft / (1024.0 * 1024.0));
+ 
+-        auto * cur = prompt_cache.alloc(prompt, cur_size_tgt, cur_size_dft);
++        auto * cur = prompt_cache.alloc(cache_copy ? *cache_copy : prompt, cur_size_tgt, cur_size_dft);
+         if (cur == nullptr) {
+             return false;
+         }
+@@ -524,7 +533,34 @@ struct server_slot {
      int64_t t_print_last = 0;
      int32_t n_gen_last = 0;
  
@@ -2355,7 +2395,7 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..67989216f9dbdf491d2608b3d8e0cdbd
 +        const auto us = ggml_time_us() - round_start;
 +        round_start = 0;
 +
-+        if (accepted >= 0) coder53_record(spec, round_proposals, accepted, committed, us);
++        if (accepted >= 0) coder53_record(spec, id, round_proposals, accepted, committed, us);
 +        if (!wide_round) policy.record(round_cap, committed, us);
 +        wide_round = false;
 +        if (std::getenv("CODER_V3_TRACE")) {
@@ -2370,7 +2410,7 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..67989216f9dbdf491d2608b3d8e0cdbd
          SLT_DBG(*this, "%s", "\n");
  
          spec_is_replay = false;
-@@ -1131,6 +1166,10 @@ public:
+@@ -1131,6 +1167,10 @@ public:
          return mtmd_cap.chat;
      }
  
@@ -2381,11 +2421,12 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..67989216f9dbdf491d2608b3d8e0cdbd
      server_decision_context decision;
  
      server_queue    queue_tasks;
-@@ -1166,6 +1205,52 @@ private:
+@@ -1166,6 +1206,54 @@ private:
      // use server_context methods instead
  
      common_params params_base;
 +    bool b390_auto = false;
++    bool b390_share = false;
 +    bool b390_v31 = false;
 +    bool b390_split = false;
 +    bool b390_idle = false;
@@ -2404,7 +2445,8 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..67989216f9dbdf491d2608b3d8e0cdbd
 +        SRV_INF("b390-check dflash_only=%d devices=%d draft_ngl=%d fa=%d K=%s V=%s\n",
 +                only_dflash, llama_model_n_devices(model_tgt), params_base.speculative.draft.n_gpu_layers,
 +                int(params_base.flash_attn_type), ggml_type_name(params_base.cache_type_k), ggml_type_name(params_base.cache_type_v));
-+        if (slots.size() != 1 || mctx || !spec || !model_dft || !ctx_dft || params_base.swa_full ||
++        const bool multi = b390::parallel_profile(int(slots.size()), std::getenv("CODER_B390_PARALLEL"));
++        if ((slots.size() != 1 && !multi) || mctx || !spec || !model_dft || !ctx_dft || params_base.swa_full ||
 +            !only_dflash ||
 +            params_base.speculative.has_synth() || (params_base.speculative.draft.n_gpu_layers != 0 && !std::getenv("CODER_ALLOW_GPU_DRAFT")) ||
 +            params_base.cache_type_k != GGML_TYPE_Q4_0 || params_base.cache_type_v != GGML_TYPE_Q4_0 ||
@@ -2434,7 +2476,7 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..67989216f9dbdf491d2608b3d8e0cdbd
  
      // note: keep these alive - they determine the lifetime of the model, context, etc.
      common_init_result_ptr llama_init;
-@@ -1648,6 +1733,23 @@ private:
+@@ -1648,6 +1736,23 @@ private:
              return false;
          }
  
@@ -2443,7 +2485,7 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..67989216f9dbdf491d2608b3d8e0cdbd
 +        const bool match = (auto_requested || split_requested) && supports_b390();
 +        b390_auto = match && auto_requested && !std::getenv("CODER_ADAPTIVE") &&
 +                    common_speculative_n_max(spec.get()) == 15;
-+        b390_split = match && split_requested && (!auto_requested || b390_auto);
++        b390_split = match && slots.size() == 1 && split_requested && (!auto_requested || b390_auto);
 +        b390_idle = std::getenv("CODER_V3_IDLE") != nullptr;
 +        b390_v31 = b390_auto && std::getenv("CODER_V31") != nullptr;
 +        if (b390_auto) {
@@ -2458,7 +2500,139 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..67989216f9dbdf491d2608b3d8e0cdbd
          // the copy shares the KV cells between 2 slots, and shifting a shared cell would move it for both
          {
              // a part of a sequence can be copied only if all of its cells are kept
-@@ -2398,6 +2500,8 @@ private:
+@@ -1655,6 +1760,15 @@ private:
+                 return type != COMMON_CONTEXT_SEQ_RM_TYPE_PART;
+             };
+             share_prompt_exact = is_exact(ctx_tgt_seq_rm_type) || (ctx_dft && is_exact(ctx_dft_seq_rm_type));
++            // This upstream revision reuses a shared SWA cell only when every
++            // sequence masks it. Copy a live, exact split for both contexts,
++            // never a best-effort partial range or a different slot's checkpoint.
++            const auto * share = std::getenv("CODER_B390_SHARE");
++            b390_share = b390_auto && slots.size() > 1 && share && std::string(share) == "1" &&
++                         params_base.kv_unified && !params_base.ctx_shift && params_base.n_cache_reuse == 0 &&
++                         n_swa == 2048 && ctx_tgt_seq_rm_type == COMMON_CONTEXT_SEQ_RM_TYPE_PART &&
++                         ctx_dft_seq_rm_type == COMMON_CONTEXT_SEQ_RM_TYPE_PART;
++            if (b390_share) share_prompt_exact = true;
+ 
+             // TODO: test the memory with a bounded rollback (RS), then enable it
+             const auto is_supported = [](common_context_seq_rm_type type) {
+@@ -1670,21 +1784,22 @@ private:
+                 reason = "not compatible with --context-shift";
+             } else if (params_base.n_cache_reuse > 0) {
+                 reason = "not compatible with --cache-reuse";
+-            } else if (n_swa > 0) {
++            } else if (n_swa > 0 && !b390_share) {
+                 // TODO: the SWA cache reuses a cell only if it has 1 sequence, so the shared cells fill it up
+                 reason = "not supported with a sliding window, it needs --swa-full";
+             } else if (!is_supported(ctx_tgt_seq_rm_type)) {
+                 reason = "not supported by the memory of this model";
+             } else if (ctx_dft && !is_supported(ctx_dft_seq_rm_type)) {
+                 reason = "not supported by the memory of the draft model";
+-            } else if (!llama_uses_kv_rows(ctx_tgt)) {
++            } else if (!b390_share && !llama_uses_kv_rows(ctx_tgt)) {
+                 reason = "the model does not use KV rows";
+-            } else if (ctx_dft && !llama_uses_kv_rows(ctx_dft)) {
++            } else if (!b390_share && ctx_dft && !llama_uses_kv_rows(ctx_dft)) {
+                 reason = "the draft model does not use KV rows";
+             }
+ 
+             can_share_prompt = reason == nullptr;
+             slot_sched.donor_exact = share_prompt_exact;
++            slot_sched.donor_live_only = b390_share;
+ 
+             if (can_share_prompt) {
+                 SRV_INF("prompt sharing between slots is enabled%s\n", share_prompt_exact ? " (copy at the end of the shared tokens only)" : "");
+@@ -2028,6 +2143,7 @@ private:
+         for (size_t i = 0; i < infos.size(); i++) {
+             const server_slot & other = slots[i];
+             infos[i].can_donate = other.is_processing()
++                && (!b390_share || other.state == SLOT_STATE_STARTED || other.state == SLOT_STATE_PROCESSING_PROMPT)
+                 && other.task->type == task.type
+                 && can_share_task(*other.task)
+                 && are_lora_equal(other.lora, task_loras);
+@@ -2060,10 +2176,13 @@ private:
+             const bool is_pending = same_task &&
+                 (donor.state == SLOT_STATE_WAIT_OTHER || donor.state == SLOT_STATE_STARTED || donor.state == SLOT_STATE_PROCESSING_PROMPT);
+ 
+-            const int32_t n_donor = same_task && are_lora_equal(donor.lora, slot.lora)
++            const bool live_split = !b390_share || (donor.state == SLOT_STATE_PROCESSING_PROMPT &&
++                                    donor.prompt.n_tokens() == slot.n_tokens_donor);
++            const int32_t n_donor = live_split && same_task && are_lora_equal(donor.lora, slot.lora)
+                 ? donor.prompt.get_shareable_prefix(slot.task->tokens, share_prompt_exact) : 0;
+ 
+-            const bool past_split = donor.state == SLOT_STATE_PROCESSING_PROMPT && donor.prompt.n_tokens() > slot.n_tokens_donor;
++            const bool past_split = donor.state == SLOT_STATE_PROCESSING_PROMPT &&
++                (donor.prompt.n_tokens() > slot.n_tokens_donor || (b390_share && live_split && n_donor != slot.n_tokens_donor));
+             if (is_pending && n_donor < slot.n_tokens_donor && !past_split) {
+                 // the nearest split first, the donor goes on to the next one after the copy
+                 if (share_prompt_exact && (donor.n_tokens_split == -1 || donor.n_tokens_split > slot.n_tokens_donor)) {
+@@ -2074,7 +2193,7 @@ private:
+ 
+             const int32_t n_have = slot.prompt.get_shareable_prefix(slot.task->tokens, share_prompt_exact);
+ 
+-            if (n_donor > n_have) {
++            if (n_donor > n_have && (!b390_share || n_donor == slot.n_tokens_donor)) {
+                 SLT_INF(slot, "copying the first %d tokens of the prompt from slot %d (n_have = %d, n_wait = %d)\n", n_donor, donor.id, n_have, slot.n_tokens_donor);
+                 SLT_DBG(slot, "%s", "__TEST_TAG_SHARE_PROMPT__\n");
+ 
+@@ -2092,6 +2211,38 @@ private:
+     }
+ 
+     // save idle slots (except id_slot_keep) to the prompt cache; with a unified KV cache, also clear them
++    bool save_for_reuse(const server_slot & slot) {
++        // Avoid evicting unrelated conversations for copies of the same large
++        // prefix. A saved suffix need not be identical: restoration always
++        // retests the exact token LCP and never uses those differing tokens.
++        const auto & p = slot.prompt;
++        if (b390_share && !prompt_cache->disk && p.n_tokens() >= 1024 && p.tokens.n_media() == 0 &&
++                !std::getenv("CODER_B390_KEEP_SIBLINGS")) {
++            for (const auto & entry : prompt_cache->states) {
++                const auto & prev = entry.prompt;
++                if (std::abs(prev.n_tokens() - p.n_tokens()) > 64 || prev.tokens.n_media() != 0 ||
++                        !are_lora_equal(prev.lora, p.lora)) {
++                    continue;
++                }
++                const int prefix = prev.tokens.get_common_prefix(p.tokens);
++                if (!b390::sibling_suffix(prev.n_tokens(), p.n_tokens(), prefix)) {
++                    continue;
++                }
++                const auto reuse = prev.get_reuse(prefix, false, n_swa_reuse, INT32_MAX);
++                if (b390::sibling_checkpoint(prefix, reuse.n_past, llama_n_ubatch(ctx_tgt))) {
++                    SLT_TRC(slot, "reusing RAM entry with %d shared tokens, checkpoint at %d\n", prefix, reuse.n_past);
++                    return false;
++                }
++            }
++            if (p.checkpoints.size() > 1 && !std::getenv("CODER_B390_KEEP_CHECKPOINTS")) {
++                server_prompt copy = p.clone();
++                b390::thin_checkpoints(copy.checkpoints, copy.n_system, copy.last_user_pos);
++                return slot.prompt_save(*prompt_cache, &copy);
++            }
++        }
++        return slot.prompt_save(*prompt_cache);
++    }
++
+     void cache_idle_slots(int32_t id_slot_keep = -1) {
+         if (!params_base.cache_idle_slots) {
+             return;
+@@ -2101,7 +2252,7 @@ private:
+             if (slot.id != id_slot_keep && !slot.is_processing()) {
+                 SLT_TRC(slot, "%s", "saving idle slot to prompt cache\n");
+ 
+-                if (slot.prompt_save(*prompt_cache)) {
++                if (save_for_reuse(slot)) {
+                     SLT_DBG(slot, "%s", "__TEST_TAG_CACHE_IDLE_SLOT__\n");
+                     prompt_cache->update();
+                 }
+@@ -2120,7 +2271,7 @@ private:
+ 
+         const int64_t t_start = ggml_time_us();
+ 
+-        slot.prompt_save(*prompt_cache);
++        save_for_reuse(slot);
+ 
+         const auto lora = get_task_lora(task);
+ 
+@@ -2398,6 +2549,8 @@ private:
          // remember which tokens were sampled - used for repetition penalties during sampling
          const std::string token_str = result.text_to_send;
          slot.sampled = result.tok;
@@ -2467,7 +2641,7 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..67989216f9dbdf491d2608b3d8e0cdbd
  
          slot.generated.append(token_str, result.tok);
          if (slot.task->params.return_tokens) {
-@@ -2419,7 +2523,7 @@ private:
+@@ -2419,7 +2572,7 @@ private:
              if (stop_pos != std::string::npos) {
                  slot.generated.truncate(pos + stop_pos);
                  pos = std::min(slot.n_sent_text, slot.generated.text.size());
@@ -2476,7 +2650,7 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..67989216f9dbdf491d2608b3d8e0cdbd
                  stop_pos = slot.find_stopping_strings(str_test, token_str.size(), false);
                  send_text = stop_pos == std::string::npos;
              }
-@@ -2515,7 +2619,7 @@ private:
+@@ -2515,7 +2668,7 @@ private:
              }
          }
  
@@ -2485,7 +2659,7 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..67989216f9dbdf491d2608b3d8e0cdbd
              slot.stop           = STOP_TYPE_EOS;
              slot.has_next_token = false;
  
-@@ -3924,7 +4028,21 @@ private:
+@@ -3924,7 +4077,21 @@ private:
          int32_t off_next = 0;
          int32_t n_batch = llama_n_batch(ctx_tgt);
          for (int32_t off = 0; off < batch.size(); off = off_next) {
@@ -2508,7 +2682,7 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..67989216f9dbdf491d2608b3d8e0cdbd
              try {
                  scoped_timer t(t_decode, n_decode);
                  // TODO @ngxson : maybe handle n_batch == 1 here instead of inside decode()
-@@ -4173,7 +4291,55 @@ private:
+@@ -4173,7 +4340,55 @@ private:
                  const bool use_ckpt_tgt = ctx_tgt_seq_rm_type == COMMON_CONTEXT_SEQ_RM_TYPE_FULL;
                  const bool use_ckpt_dft = ctx_dft_seq_rm_type == COMMON_CONTEXT_SEQ_RM_TYPE_FULL;
  
@@ -2551,7 +2725,7 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..67989216f9dbdf491d2608b3d8e0cdbd
 +
 +                    static const bool tail = std::getenv("CODER_V51_TAIL") && std::atoi(std::getenv("CODER_V51_TAIL")) == 1;
 +                    const int left = slot.n_remaining();
-+                    slot.padded_tail = tail && left >= 2 && left <= 6 &&
++                    slot.padded_tail = slots.size() == 1 && tail && left >= 2 && left <= 6 &&
 +                        slot.task->type == SERVER_TASK_TYPE_COMPLETION &&
 +                        ctx_tgt_seq_rm_type == COMMON_CONTEXT_SEQ_RM_TYPE_PART &&
 +                        ctx_dft_seq_rm_type == COMMON_CONTEXT_SEQ_RM_TYPE_PART &&
@@ -2565,7 +2739,7 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..67989216f9dbdf491d2608b3d8e0cdbd
  
                  if (n_draft_max > 0) {
                      GGML_ASSERT(slot.can_speculate());
-@@ -4212,6 +4378,8 @@ private:
+@@ -4212,6 +4427,8 @@ private:
                              /* .result_q = */ spec_reject ? &slot.spec_draft_q : nullptr,
                              /* .temp     = */ slot.task->params.sampling.temp,
                              /* .seed     = */ slot.task->params.sampling.seed,
@@ -2574,7 +2748,7 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..67989216f9dbdf491d2608b3d8e0cdbd
                          };
  
                          drafting.push_back(&slot);
-@@ -4222,8 +4390,28 @@ private:
+@@ -4222,15 +4439,60 @@ private:
  
          // generate the actual drafts (if any)
          if (!drafting.empty()) {
@@ -2586,8 +2760,8 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..67989216f9dbdf491d2608b3d8e0cdbd
 +                return on("CODER_V52_WIDE") && on("CODER_V52_CODE");
 +            }();
 +            auto & slot = *drafting.front();
-+            const bool wide_ok = wide_enabled && b390_auto && slots.size() == 1 &&
-+                drafting.size() == 1 && slot.round_cap == 6 && slot.policy.cap == 6 &&
++            const auto may_copy = [&](const server_slot & slot) {
++                return wide_enabled && b390_auto && slot.round_cap == 6 && slot.policy.cap == 6 &&
 +                !slot.padded_tail && !slot.spec_is_replay && slot.task &&
 +                slot.task->type == SERVER_TASK_TYPE_COMPLETION &&
 +                slot.task->params.sampling.temp <= 0.0f &&
@@ -2597,14 +2771,37 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..67989216f9dbdf491d2608b3d8e0cdbd
 +                ctx_dft_seq_rm_type == COMMON_CONTEXT_SEQ_RM_TYPE_PART &&
 +                llama_n_batch(ctx_tgt) >= 16 && llama_n_ubatch(ctx_tgt) >= 16 &&
 +                llama_n_batch(ctx_dft) >= 16 && llama_n_ubatch(ctx_dft) >= 16;
++            };
++            const bool wide_ok = slots.size() == 1 && drafting.size() == 1 && may_copy(slot);
++            if (b390_auto && slots.size() > 1) {
++                static const int experiment = [] {
++                    const char * v = std::getenv("CODER_B390_PAR_CAP");
++                    return v ? std::atoi(v) : 0;
++                }();
++                b390::batch_width width;
++                for (auto * s : drafting) {
++                    const int space = int(s->n_ctx) - int(s->prompt.n_tokens()) - (params_base.ctx_shift ? 2 : 3);
++                    width.add(std::min(s->get_n_draft_max(), space), s->round_cap);
++                }
++                const int cap = width.select(experiment);
++                GGML_ASSERT(cap > 0);
++                for (auto * s : drafting) {
++                    auto & dp = common_speculative_get_draft_params(spec.get(), s->id);
++                    dp.allow_parallel_copy = cap == 6 && may_copy(*s);
++                    dp.n_max = s->round_cap = cap;
++                }
++            }
              queue_tasks.yield_to_queue([&]() {
 -                common_speculative_draft(spec.get());
 +                if (wide_ok) slot.wide_round = common_speculative_draft_wide_v52(spec.get());
 +                else common_speculative_draft(spec.get());
              });
++            if (b390_auto && slots.size() > 1) {
++                for (auto * s : drafting) s->wide_round = int(s->spec_draft.size()) > s->round_cap;
++            }
          }
  
-@@ -4231,6 +4419,8 @@ private:
+         // make checkpoints if needed
          iterate(drafting, [&](server_slot & slot) {
              auto & draft = slot.spec_draft;
              auto & ckpt  = slot.spec_ckpt;
@@ -2613,7 +2810,7 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..67989216f9dbdf491d2608b3d8e0cdbd
  
              slot.stats.n_draft_tokens += draft.size();
  
-@@ -4277,6 +4467,9 @@ private:
+@@ -4277,6 +4539,9 @@ private:
  
          // update the batch with the sampled/drafted tokens
          iterate(generating, [&](server_slot & slot) {
@@ -2623,13 +2820,23 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..67989216f9dbdf491d2608b3d8e0cdbd
              slot.handle_last_sampled_token(batch);
          });
  
-@@ -4708,6 +4901,17 @@ private:
+@@ -4522,6 +4787,9 @@ private:
+                                 n_past = 0;
+                             }
+ 
++                            if (b390_share) {
++                                n_past = b390::donor_past(n_past, slot.n_tokens_split);
++                            }
+                             llama_pos pos_next = slot.prompt.tokens.pos_next(n_past);
+ 
+                             // number of cached tokens shared with the new prompt, before any checkpoint is restored
+@@ -4708,6 +4976,17 @@ private:
                      }
  
                      bool do_checkpoint = params_base.n_ctx_checkpoints > 0;
 +                    // Only explicitly uncached single-slot text requests may pack across
 +                    // checkpoint boundaries. Preserve all checkpoints on normal chat turns.
-+                    if (b390_auto && std::getenv("CODER_V32_PACK") && !slot.task->params.cache_prompt &&
++                    if (b390_auto && slots.size() == 1 && std::getenv("CODER_V32_PACK") && !slot.task->params.cache_prompt &&
 +                            slot.task->type == SERVER_TASK_TYPE_COMPLETION && !input_tokens.has_mtmd &&
 +                            !slot.task->is_parent() && !slot.task->is_child() &&
 +                            slot.task->n_tokens() >= 2 * n_ubatch) {
@@ -2641,7 +2848,7 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..67989216f9dbdf491d2608b3d8e0cdbd
  
                      // make checkpoints only for completion tasks
                      do_checkpoint = do_checkpoint && slot.task->type == SERVER_TASK_TYPE_COMPLETION;
-@@ -4777,6 +4981,25 @@ private:
+@@ -4777,6 +5056,25 @@ private:
  
                      const auto & spans = slot.task->params.message_spans;
                      const auto last_user_pos = spans.last_user_message_pos();
@@ -2653,7 +2860,7 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..67989216f9dbdf491d2608b3d8e0cdbd
 +                        return n >= 5 && n <= 63 ? n : 24;
 +                    }();
 +                    const int suffix = slot.task->n_tokens() - slot.prompt.n_tokens();
-+                    slot.compact_turn = merge_turns && b390_auto && do_checkpoint &&
++                    slot.compact_turn = merge_turns && b390_auto && slots.size() == 1 && do_checkpoint &&
 +                        slot.task->params.cache_prompt && slot.stats.n_prompt_cached >= 8192 &&
 +                        slot.prompt.n_tokens() == slot.stats.n_prompt_cached &&
 +                        suffix >= 5 && suffix <= compact_limit && suffix <= n_ubatch && suffix <= n_batch &&
@@ -2667,7 +2874,7 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..67989216f9dbdf491d2608b3d8e0cdbd
  
                      const int32_t n_decision_first = slot.task->type == SERVER_TASK_TYPE_DECISION ? slot.task->decision.pos_first() : -1;
  
-@@ -4823,7 +5046,7 @@ private:
+@@ -4823,7 +5121,7 @@ private:
                          slot.prompt.tokens.push_back(cur_tok);
  
                          // break at the last user message, or at user messages at least min step past the last checkpoint
@@ -2676,7 +2883,7 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..67989216f9dbdf491d2608b3d8e0cdbd
                              const auto pos = slot.prompt.n_tokens();
                              const auto & checkpoints = slot.prompt.checkpoints;
  
-@@ -4837,7 +5060,7 @@ private:
+@@ -4837,7 +5135,7 @@ private:
                          //  - 4 + n_ubatch
                          //  - 4
                          // ref: https://github.com/ggml-org/llama.cpp/pull/20288
@@ -2685,7 +2892,7 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..67989216f9dbdf491d2608b3d8e0cdbd
                              static const int checkpoint_offsets[] = {4 + n_ubatch, 4};
  
                              bool should_break = false;
-@@ -5086,12 +5309,37 @@ private:
+@@ -5086,12 +5384,37 @@ private:
              has_output |= batch.tokens[i].output;
          }
  
@@ -2724,7 +2931,7 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..67989216f9dbdf491d2608b3d8e0cdbd
                  llama_synchronize(ctx_tgt);
              }
          });
-@@ -5161,10 +5409,25 @@ private:
+@@ -5161,10 +5484,25 @@ private:
              metrics_post_decode(off, batch.view.size(), has_output);
          }
  
@@ -2751,7 +2958,7 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..67989216f9dbdf491d2608b3d8e0cdbd
              bool ok = true;
              queue_tasks.yield_to_queue([&]() {
                  ok = common_speculative_process(spec.get(), batch.view);
-@@ -5178,6 +5441,12 @@ private:
+@@ -5178,6 +5516,12 @@ private:
              }
          }
  
@@ -2764,7 +2971,7 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..67989216f9dbdf491d2608b3d8e0cdbd
          // handle `n_cmpl > 1` tasks - when the main prompt is processed, activate all child tasks too
          for (auto & slot : slots) {
              if (slot.state == SLOT_STATE_DONE_PROMPT && slot.task->is_parent()) {
-@@ -5314,7 +5583,9 @@ private:
+@@ -5314,7 +5658,9 @@ private:
                  populate_token_probs(slot, result, slot.task->params.post_sampling_probs, params_base.special, tok_idx);
              }
  
@@ -2775,7 +2982,7 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..67989216f9dbdf491d2608b3d8e0cdbd
                  // release slot because of stop condition
                  slot.print_timings();
                  send_final_response(slot);
-@@ -5343,9 +5614,24 @@ private:
+@@ -5343,9 +5689,24 @@ private:
  
              // verify and try to accept the draft
              {
@@ -2802,7 +3009,7 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..67989216f9dbdf491d2608b3d8e0cdbd
                  GGML_ASSERT(slot.spec_draft_q.empty() || (slot.spec_draft_q.size() == slot.spec_draft.size()));
                  const auto & synth_probs = common_speculative_get_synth_probs(spec.get());
  
-@@ -5368,12 +5654,9 @@ private:
+@@ -5368,12 +5729,9 @@ private:
  
                  GGML_ASSERT(accepted.size() >= 1);
  
@@ -2817,19 +3024,19 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..67989216f9dbdf491d2608b3d8e0cdbd
  
                  // check for partial draft acceptance
                  if (n_rollback > 0) {
-@@ -5409,6 +5692,11 @@ private:
+@@ -5409,6 +5767,11 @@ private:
                      SLT_INF(slot, "accepted %2zu/%2zu draft tokens\n", accepted.size() - 1, n_draft);
                  }
  
 +                static const bool audit54 = std::getenv("CODER_V54_AUDIT") != nullptr;
 +                if (audit54 && !accepted.empty()) coder54_observe(spec.get(), accepted.front());
 +                if (!slot.spec_is_replay && !use_rejection && synth_probs.empty()) {
-+                    coder55_feedback(spec.get(),slot.ctx_tgt,spec_i_batch,accepted);
++                    coder55_feedback(spec.get(),slot.id,slot.ctx_tgt,spec_i_batch,accepted);
 +                }
                  common_speculative_accept(spec.get(), slot.id, accepted.size() - 1);
  
                  slot.spec_draft = std::move(accepted);
-@@ -5460,6 +5748,28 @@ private:
+@@ -5460,6 +5823,28 @@ private:
                  slot.stats.n_gen += 1;
  
                  if (!process_token(result, slot)) {
@@ -2858,7 +3065,7 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..67989216f9dbdf491d2608b3d8e0cdbd
                      slot.print_timings();
                      send_final_response(slot);
                      slot.release();
-@@ -5468,6 +5778,7 @@ private:
+@@ -5468,6 +5853,7 @@ private:
                  }
              }
  
@@ -2866,7 +3073,7 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..67989216f9dbdf491d2608b3d8e0cdbd
              slot.print_timings_tg();
  
              SLT_DBG(slot, "accepted %d/%d draft tokens, new n_tokens = %d\n", (int) n_accepted, (int) n_draft, slot.prompt.n_tokens());
-@@ -5814,6 +6125,46 @@ std::unique_ptr<server_res_generator> server_routes::handle_completions_impl(
+@@ -5814,6 +6200,46 @@ std::unique_ptr<server_res_generator> server_routes::handle_completions_impl(
              task.params.oaicompat_cmpl_id = completion_id;
              task.params.oaicompat_model   = meta->model_name;
  
@@ -2913,3 +3120,46 @@ index f554d7ff6b0506dbdf8441bfd92dea9334fec950..67989216f9dbdf491d2608b3d8e0cdbd
              // prepare child tasks
              if (task.params.n_cmpl > 1) {
                  int n_children = task.params.n_cmpl - 1;
+diff --git a/tools/server/server-slot-sched.cpp b/tools/server/server-slot-sched.cpp
+index 4c5b980d899a26d7714b8e18e4ab2fe43750f5c8..f64ec286fe5499496715333c58e6b82ee7d2702a 100644
+--- a/tools/server/server-slot-sched.cpp
++++ b/tools/server/server-slot-sched.cpp
+@@ -1093,7 +1093,7 @@ server_slot_donor server_slot_sched::select_donor(const std::vector<server_slot_
+         }
+ 
+         // what the slot has now, and what it has once its prompt is processed
+-        const int32_t n_done = slot.prompt->get_shareable_prefix(task.tokens, donor_exact);
++        int32_t       n_done = slot.prompt->get_shareable_prefix(task.tokens, donor_exact);
+         int32_t       n_cur  = slot.task->tokens.get_common_prefix(task.tokens);
+ 
+         if (donor_exact) {
+@@ -1113,7 +1113,14 @@ server_slot_donor server_slot_sched::select_donor(const std::vector<server_slot_
+             }
+         }
+ 
+-        n_cur = std::max(n_cur, n_done);
++        if (donor_live_only) {
++            // The cached suffix may match the receiver better than the
++            // new donor request does. That suffix will be discarded on
++            // prefill, so it cannot be promised to a waiting receiver.
++            n_done = std::min(n_cur, n_done);
++        } else {
++            n_cur = std::max(n_cur, n_done);
++        }
+ 
+         SLT_TRC(slot, " - checking donor, n_tokens = %d, n_done = %d, n_have = %d\n", n_cur, n_done, n_have);
+ 
+diff --git a/tools/server/server-slot-sched.h b/tools/server/server-slot-sched.h
+index 3b905ac671042dd5609f52d2aa801f473596096d..754d2762168ee076ac3f89f9ab804631478efb09 100644
+--- a/tools/server/server-slot-sched.h
++++ b/tools/server/server-slot-sched.h
+@@ -266,6 +266,9 @@ struct server_slot_sched {
+ 
+     // the memory can only be copied as a whole: the donor must end a batch exactly at the end of the shared tokens
+     bool donor_exact = false;
++    // Require a boundary in the donor's active request. Its old cached
++    // prompt may still describe a previous request until the first batch.
++    bool donor_live_only = false;
+ 
+     // idle slots that lose the least by being reused: empty slots first, then the least recently used ones
+     std::vector<int> get_free_slots(const std::vector<server_slot_info> & slots, size_t n_slots_needed, int exclude_id_slot) const;

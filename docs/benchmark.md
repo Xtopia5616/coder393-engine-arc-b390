@@ -188,6 +188,6 @@ python -X utf8 -B scripts/probe.py --stock $stock --chat-only --profiles b390 pl
 python -X utf8 -B scripts/report.py logs/chat --chat
 ```
 
-复查脚本会在本机打印合成题的回答。使用当前版本测到的是修复后的行为。复现历史问题请使用 [v1.0.0](https://github.com/Xtopia5616/coder393-on-intel-arc-b390/releases/tag/v1.0.0) 构建的独立运行库，给当前脚本增加 `--server` 并传入旧程序路径。结果中的 `version` 记录脚本所在仓库的版本，请同时核对 `files`。
+复查脚本会在本机打印合成题的回答。使用当前版本测到的是修复后的行为。复现历史问题请使用 [v1.0.0](https://github.com/Xtopia5616/coder393-engine-arc-b390/releases/tag/v1.0.0) 构建的独立运行库，给当前脚本增加 `--server` 并传入旧程序路径。结果中的 `version` 记录脚本所在仓库的版本，请同时核对 `files`。
 
 请勿将服务日志或包含个人输入的记录提交到仓库。仓库中只提供合成题、判定、摘要、计数和计时，发布数据不包含聊天原文或本机路径。

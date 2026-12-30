@@ -12,7 +12,7 @@ https://aka.ms/vc14/vc_redist.x64.exe
    Spellbreak   download-spellbreak.cmd  → start-spellbreak.cmd
 
    每组约 14.9 GB，下载前请先阅读模型来源与条款。
-   https://github.com/Xtopia5616/coder393-on-intel-arc-b390/blob/main/docs/models.md
+   https://github.com/Xtopia5616/coder393-engine-arc-b390/blob/main/docs/models.md
    两组可以同时保存在 models 目录，共用 draft.gguf，同时保留共约 28.7 GB。
    原版主模型为 target.gguf，Spellbreak 主模型为 spellbreak.gguf，后者已合并 LoRA。
    下载脚本只下载缺失的文件并校验 SHA-256。已有同版权重也可直接指定路径。
@@ -22,6 +22,9 @@ https://aka.ms/vc14/vc_redist.x64.exe
 2. 运行和停止
    一次只运行一组。若要切换，请先按 Ctrl+C，等待服务退出后再启动另一组。
    默认窗口为 128K，单槽，内存提示缓存，只监听本机。
+   两个并发任务可用 .\start-spellbreak.cmd --slots 2（每槽 64K）。
+   四个任务可用 --slots 4（每槽 32K）。槽数共享一份模型，不能再开第二个服务。
+   如另有 Coder393 Suite 离线包，把两个目录解压到同一个空目录，下载模型后可双击 Suite 下的 start.cmd。
    在另一个终端进入解压目录，运行 .\smoke-test.cmd，预期答案为 96。
    客户端的 OpenAI 兼容基址为 http://127.0.0.1:8093/v1
    两个启动脚本都支持 --check 检查运行文件和模型头，--dry-run 仅预览启动命令。
@@ -43,7 +46,7 @@ Windows quick start
 
 Project and licenses
    Project source and documentation
-   https://github.com/Xtopia5616/coder393-on-intel-arc-b390
+   https://github.com/Xtopia5616/coder393-engine-arc-b390
    See LICENSE and NOTICE.md for the project's license and attribution.
    See licenses/third-party for runtime dependencies and python/LICENSE.txt for
    the official embedded Python distribution and its additional terms.

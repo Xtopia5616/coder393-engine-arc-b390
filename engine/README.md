@@ -11,8 +11,8 @@
 使用 PowerShell 7.2 或更高版本。安装 Git、Python 3.10+、CMake 3.22.1 或更高版本、Ninja、Visual Studio 的“使用 C++ 的桌面开发”工作负载和 Windows x64 Vulkan SDK。Visual Studio 附带的 Ninja 可以直接使用。建议在较短的工作目录下构建，以免嵌套依赖的文件名超出 Windows 路径上限。已有源码时，在仓库根目录执行下面的最后一行即可。
 
 ```powershell
-git clone https://github.com/Xtopia5616/coder393-on-intel-arc-b390.git
-cd coder393-on-intel-arc-b390
+git clone https://github.com/Xtopia5616/coder393-engine-arc-b390.git
+cd coder393-engine-arc-b390
 pwsh -NoProfile -File .\engine\build.ps1 -Jobs 4
 ```
 
@@ -32,6 +32,15 @@ pwsh -NoProfile -File .\engine\build.ps1 -Jobs 4
 
 ## 从旧版本升级
 
+v1.1.0 候选版可并排安装。启动器在请求多槽时优先选择 `runtime/parallel`。单槽仍使用 `runtime` 下的程序。两处都要使用完整的运行库，勿混用不同构建的 DLL。
+
+```powershell
+pwsh -NoProfile -File .\engine\build.ps1 -WorkDir .\build\parallel -RuntimeDir .\runtime\parallel -Jobs 4
+.\start-spellbreak.cmd --slots 2 --check
+```
+
+本次构建会在运行库旁写入 `VERSION`。如果保留旧运行库，且已确认其版本，可将原来的版本文件放进对应的 `runtime` 目录，启动横幅就能同时显示运行库和启动器版本。[多槽限制与测试](../docs/concurrency.md)
+
 也可[下载 v1.0.2 免编译包](../docs/windows.md)，解压到新目录后用 `--model` 和 `--draft` 复用原有权重，无需本地编译。
 
 v1.0.2 的 [Spellbreak 单行补全修复](../docs/usage.md#单行补全)需要新版采样器和服务端补丁。只替换启动脚本或查看 `--version` 不能确认运行库已升级。请先退出服务，使用一个新工作目录。下面的命令把新运行库放在独立目录，保留原有的 `runtime` 以便回退。
@@ -44,7 +53,7 @@ pwsh -NoProfile -File .\engine\build.ps1 -WorkDir .\build\v102 -RuntimeDir .\run
 
 上面两条 `start.cmd` 命令默认使用原版。使用合并版时，两条命令均追加 `--spellbreak`。服务就绪后另开窗口执行 `python -X utf8 -B scripts/check_lines.py` 检查单行补全。
 
-后续启动仍需指定同一 `--server`，实测脚本也接受此参数。若要安装到默认位置，先备份旧运行库，在上述构建命令中去掉 `-RuntimeDir .\runtime\v102`。回退到 [v1.0.1](https://github.com/Xtopia5616/coder393-on-intel-arc-b390/releases/tag/v1.0.1) 或 [v1.0.0](https://github.com/Xtopia5616/coder393-on-intel-arc-b390/releases/tag/v1.0.0) 时，请使用同版源码和整套运行库，避免混用 DLL。
+后续启动仍需指定同一 `--server`，实测脚本也接受此参数。若要安装到默认位置，先备份旧运行库，在上述构建命令中去掉 `-RuntimeDir .\runtime\v102`。回退到 [v1.0.1](https://github.com/Xtopia5616/coder393-engine-arc-b390/releases/tag/v1.0.1) 或 [v1.0.0](https://github.com/Xtopia5616/coder393-engine-arc-b390/releases/tag/v1.0.0) 时，请使用同版源码和整套运行库，避免混用 DLL。
 
 ## 复用已有依赖
 

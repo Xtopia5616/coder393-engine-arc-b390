@@ -490,7 +490,7 @@ void main() {
     [[unroll]] for (uint r = 0u; r < 8u; ++r) { m_row[r] = -1e30; l_row[r] = 0.0; }
     uint kv_pi_c = tid >> 1u, kv_pi_pr = tid & 1u;
     uint t_full_end = t_beg;
-    if (t_beg < t_end) {
+    if (t_beg < t_end && p.has_mask != 2u) {
         uint cand = (p.has_mask != 0u) ? ((p.KV > p.N_q) ? min(t_end, (p.KV - p.N_q) / TILE) : t_beg) : min(t_end, p.KV / TILE);
         if (cand > t_beg) {
             bool all_zero = true;

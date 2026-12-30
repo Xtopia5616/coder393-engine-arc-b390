@@ -6,6 +6,8 @@
 
 ## 启动与停止
 
+当前候选版支持 [1、2 或 4 槽](concurrency.md)。例如 `.\start-spellbreak.cmd --slots 2 --context 131072`。参数 `--context` 是所有槽的总窗口。可用 `--reasoning-effort low|medium|high|xhigh` 改变聊天的默认推理强度。单次请求可传 `reasoning_effort`。已发布的 v1.0.2 不含并发扩展。
+
 在第一个窗口检查文件并启动服务。项目默认使用 nerkyor 原版。
 
 ```powershell

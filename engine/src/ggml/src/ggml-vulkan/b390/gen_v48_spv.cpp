@@ -565,7 +565,8 @@ void main() {
 #endif
     for (uint tile = t_beg; tile < t_end; ++tile) {
         uint kv0 = tile * TILE; bool full_unmasked = (kv0 + TILE <= p.KV);
-        if (p.has_mask != 0u) {
+        if (p.has_mask == 2u) full_unmasked = false;
+        else if (p.has_mask != 0u) {
             uint tok_lo = min(p.q_off, p.N_q - 1u), tok_hi = min(p.q_off + 7u, p.N_q - 1u), kv_last = min(kv0 + TILE - 1u, p.KV - 1u);
             float m0 = unpackHalf2x16(uint(mbuf.m[tok_lo * p.m_nb1 + kv0])).x;
             float m1 = unpackHalf2x16(uint(mbuf.m[tok_hi * p.m_nb1 + kv0])).x;

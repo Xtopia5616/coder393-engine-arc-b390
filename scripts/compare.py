@@ -60,8 +60,9 @@ def service(cmd, env, log, info):
     end = threading.Event()
     errors = []
     start = clock()
-    with monitor() as sample, log.open("xb") as out:
+    with run.exclusive_server(), monitor(stats=info) as sample, log.open("xb") as out:
         sample()
+        run.prepare_cache(cmd)
         proc = subprocess.Popen(cmd, env=env, cwd=ROOT, stdout=out, stderr=subprocess.STDOUT,
                                 creationflags=subprocess.CREATE_NEW_PROCESS_GROUP)
 
@@ -92,11 +93,14 @@ def service(cmd, env, log, info):
                 time.sleep(.15)
             info["ready_s"] = round(clock()-start, 3)
             with client.open(base+"/props", timeout=10) as f:
-                info["ctx"] = json.load(f)["default_generation_settings"]["n_ctx"]
-            check(info["ctx"] == int(cmd[cmd.index("-c")+1]), "Unexpected context")
+                props = json.load(f)
+                info["ctx"] = props["default_generation_settings"]["n_ctx"]
+            slots = int(cmd[cmd.index("-np")+1])
+            check(props.get("total_slots", 1) == slots, "Unexpected slot count")
+            check(info["ctx"] == int(cmd[cmd.index("-c")+1]) // slots, "Unexpected context")
             trace = log.read_text(encoding="utf8", errors="replace")
             check("using device Vulkan" in trace and "B390 GPU" in trace, "Expected Arc B390 via Vulkan")
-            check(("b390-profile match=1 auto=1" in trace) == (info["profile"] == "b390"),
+            check(("b390-profile match=1 auto=1" in trace) == info.get("expect_auto", info["profile"] == "b390"),
                   "Unexpected B390 profile. Check the binaries and model.")
             check(("adding speculative implementation 'draft-dflash2'" in trace)
                   == (info["profile"] != "plain"), "Unexpected draft dispatch")
@@ -125,7 +129,7 @@ def payload_for(case):
     return json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()
 
 
-def measure(client, base, case, *, preview=False, capture=None):
+def measure(client, base, case, *, preview=False, capture=None, allow_empty=False):
     name, group, prompt, expected, limit, stops = case
     data = payload_for(case)
     req = Request(base+"/completion", data=data, headers={"Content-Type":"application/json"})
@@ -145,7 +149,7 @@ def measure(client, base, case, *, preview=False, capture=None):
                 final = part
                 break
     wall = clock()-start
-    check(final and first, f"{name}: missing response")
+    check(final and (first or allow_empty), f"{name}: missing response")
     tm = final["timings"]
     answer = "".join(text)
     if capture is not None:
@@ -155,12 +159,12 @@ def measure(client, base, case, *, preview=False, capture=None):
     n = int(tm["predicted_n"])
     accepted = int(tm.get("draft_n_accepted", 0))
     proposed = int(tm.get("draft_n", 0))
-    check(0 < n <= limit and tm["predicted_ms"] > 0, f"{name}: token budget or timing")
+    check(0 < n <= limit and (tm["predicted_ms"] > 0 or allow_empty and n == 1), f"{name}: token budget or timing")
     check(0 <= accepted <= proposed, f"{name}: acceptance")
     return dict(name=name, group=group, request=digest(data), output=digest(answer.encode()),
-                ok=correct(name, answer, expected), stop=final.get("stop_type"), n=n, limit=limit,
+                ok=correct(name, answer, expected) if answer else False, stop=final.get("stop_type"), n=n, limit=limit,
                 cached=tm["cache_n"], prompt=tm["prompt_n"], pp_ms=round(tm["prompt_ms"], 3),
-                decode_ms=round(tm["predicted_ms"], 3), first_ms=round((first-start)*1000, 2),
+                decode_ms=round(tm["predicted_ms"], 3), first_ms=round((first-start)*1000, 2) if first else None,
                 wall_ms=round(wall*1000, 2), accepted=accepted, proposed=proposed)
 
 

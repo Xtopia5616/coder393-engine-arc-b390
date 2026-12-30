@@ -1,6 +1,6 @@
-# coder393-on-intel-arc-b390
+# coder393-engine-arc-b390
 
-[Windows x64 ZIP](https://github.com/Xtopia5616/coder393-on-intel-arc-b390/releases/download/v1.0.2/coder393-on-intel-arc-b390-v1.0.2-windows-x64.zip) · [Quick start](#windows-x64-release-recommended) · [中文首页](../README.md) · [Attribution](credits.md) · [Benchmark](benchmark.md) · [Model files](models.md) · [Build](../engine/README.md) · [Licensing](../NOTICE.md)
+[Windows x64 ZIP](https://github.com/Xtopia5616/coder393-engine-arc-b390/releases/download/v1.0.2/coder393-on-intel-arc-b390-v1.0.2-windows-x64.zip) · [Quick start](#windows-x64-release-recommended) · [中文首页](../README.md) · [Attribution](credits.md) · [Benchmark](benchmark.md) · [Model files](models.md) · [Build](../engine/README.md) · [Licensing](../NOTICE.md)
 
 This Windows inference engine pairs **Muse Glimmer 1.5 30B Coder393** with a DFlash2 draft model. Its Vulkan kernels and speculative decoding are tuned for **Intel Arc B390**.
 
@@ -29,7 +29,7 @@ Xtopia (this project) requantized the draft model's feed-forward weights, shrink
 
 ## Windows x64 release (recommended)
 
-1. Download the **[v1.0.2 Windows x64 ZIP](https://github.com/Xtopia5616/coder393-on-intel-arc-b390/releases/download/v1.0.2/coder393-on-intel-arc-b390-v1.0.2-windows-x64.zip)** and [SHA-256 checksum](https://github.com/Xtopia5616/coder393-on-intel-arc-b390/releases/download/v1.0.2/coder393-on-intel-arc-b390-v1.0.2-windows-x64.zip.sha256). Extract the whole ZIP to a writable NTFS folder. The package includes the engine and embedded Python. You need an Intel driver with Vulkan support and the [Microsoft Visual C++ v14 x64 runtime](https://aka.ms/vc14/vc_redist.x64.exe).
+1. Download the **[v1.0.2 Windows x64 ZIP](https://github.com/Xtopia5616/coder393-engine-arc-b390/releases/download/v1.0.2/coder393-on-intel-arc-b390-v1.0.2-windows-x64.zip)** and [SHA-256 checksum](https://github.com/Xtopia5616/coder393-engine-arc-b390/releases/download/v1.0.2/coder393-on-intel-arc-b390-v1.0.2-windows-x64.zip.sha256). Extract the whole ZIP to a writable NTFS folder. The package includes the engine and embedded Python. You need an Intel driver with Vulkan support and the [Microsoft Visual C++ v14 x64 runtime](https://aka.ms/vc14/vc_redist.x64.exe).
 2. Review the [model terms and checksums](models.md). Choose one row below and double-click its download script, then its launcher. Each pair needs about 14.9 GB. Both targets together with the shared draft use about 28.7 GB.
 3. When the server is ready, run `.\smoke-test.cmd` in a second terminal in the same folder. Expect `96` and a `stop` finish reason. Press Ctrl+C and wait for shutdown before switching models.
 
@@ -43,8 +43,8 @@ Xtopia (this project) requantized the draft model's feed-forward weights, shrink
 Install Git, Python 3.10+, PowerShell 7.2+, Visual Studio with Desktop development with C++, CMake 3.22.1+, Ninja and the x64 Vulkan SDK. Prefer a short checkout path. The build downloads [llama.cpp b13681](https://github.com/ggml-org/llama.cpp/tree/1d113fe07aaf9ab8cd2348b386df10c6df711374) and shader dependencies. Model files require about 14.9 GB of disk space in addition to build storage.
 
 ```powershell
-git clone https://github.com/Xtopia5616/coder393-on-intel-arc-b390.git
-cd coder393-on-intel-arc-b390
+git clone https://github.com/Xtopia5616/coder393-engine-arc-b390.git
+cd coder393-engine-arc-b390
 .\start.cmd --dry-run
 pwsh -NoProfile -File .\engine\build.ps1 -Jobs 4
 ```
@@ -132,6 +132,8 @@ Prefill measures prompt processing. Each row compares a separate experiment. The
 | v0.5.6 trial | Train a first-position selector over 16 candidates | Eight fresh continuations at a 128K window, 9.26 → 9.28 tps, about 17 ms saved per passage. Not adopted |
 
 **Release v1.0.2 uses the internal v0.5.5 policy.** [Selection criteria](validation.md#选型依据) · [Current settings](../launcher/profile.json) · [Public benchmark](benchmark.md)
+
+The v1.1.0 release candidate adds opt-in multi-request support. Build from source, then run `start-spellbreak.cmd --slots 2` or `--slots 4`. A single server shares the model and splits the total 128K context into 64K or 32K per slot. The default is still one slot. See [concurrency tests and limitations](concurrency.md).
 
 ## Verification and licensing
 
