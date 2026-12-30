@@ -1,41 +1,40 @@
 # coder393-on-intel-arc-b390
 
-在 Windows 上用 **Intel Arc B390** 本地运行 **Muse Glimmer 1.5 30B Coder393**。最有优势的场景是保留大部分原文的代码重构和中文局部编辑。
+这是 **Muse Glimmer 1.5 30B Coder393 的配套 Windows 推理引擎**，专为 **Intel Arc B390** 调优了 Vulkan 计算内核和 DFlash2 投机解码。
 
 [快速开始](#快速开始) · [实测与复现](docs/benchmark.md) · [贡献与成效](docs/credits.md) · [文档索引](docs/README.md) · [English](docs/english.md)
 
-**v1.0.1** 修复了单行补全夹带角色标记的问题。原题复测从 **5/10 提升到 10/10**，另外 5 题仅计时。[已有版本升级](engine/README.md#从旧版本升级) · [补丁复测](benchmarks/b390-32k/v1.0.1/README.md)
+**配套模型（Hugging Face）**　[主模型 Q3_LynnStyle](https://huggingface.co/nerkyor/Muse-Glimmer-1.5-30B-Coder393-EfficientThink/blob/3e1508a670e83a619ee9b7d932455bfc4b752ede/GGUF/Muse-Glimmer-1.5-30B-Coder393-EfficientThink-Q3_LynnStyle.gguf) ＋ [草稿模型 FFN Q2_K](https://huggingface.co/Xtopia/Muse-Glimmer-1.5-30B-Coder393-EfficientThink-Spellbreak-GGUF/blob/3b50624f52d505d380af200c23b3b8419ad6ce19/dflash-Muse-Glimmer-1.5-30B-Coder393-Assistant-FFN_Q2_K.gguf) · [下载与校验](docs/models.md)
 
 ## 同一台 B390 上，实际快多少
 
-两道 Python 和 C++ 局部重构，四组返回的代码逐字一致。官方原版开启 DFlash2 并把草稿上限调至 15 后，合计等待从 **59.36 秒降到 17.11 秒**。在此基础上，本项目进一步降到 **10.43 秒**，少等 **39%**。
+Python 和 C++ 各一道重构题，四组返回的代码逐字一致。官方版开启 DFlash2、草稿上限设为 15 后，合计等待从 **59.36 秒降到 17.11 秒**。本项目用时 **10.43 秒**，再省 **39%**。
 
 | 任务 | 官方无草稿 | 官方 DFlash2 上限 3 | 官方 DFlash2 上限 15 | 本项目 v1.0.1 |
 |---|---:|---:|---:|---:|
-| 代码局部重构，2 题均通过 | 7.19 | 15.83 | 28.67 | **46.32** |
-| 中文局部编辑，2 题 | 7.23 | 15.99 | 29.90 | **52.98** |
-| 中文续写，3 段各 64 词元 | 7.27 | 5.54 | 2.97 | **8.57** |
+| 代码局部重构，2 题均通过 | 7.19 tps | 15.83 tps | 28.67 tps | **46.32 tps** |
+| 中文局部编辑，2 题 | 7.23 tps | 15.99 tps | 29.90 tps | **52.98 tps** |
+| 中文续写，3 段各 64 词元 | 7.27 tps | 5.54 tps | 2.97 tps | **8.57 tps** |
 | 中文短答，2 题合计等待 | 3.93 秒 | 2.95 秒 | 3.85 秒 | **1.84 秒** |
 | 长文查码，聊天接口 4 题总等待 | 56.79 秒 | 46.55 秒 | 65.57 秒 | **25.23 秒** |
 
-前三行是生成速度（词元/秒）。同一主模型，三组草稿配置使用同一助手。官方版为未修改的 [llama.cpp b13681](https://github.com/ggml-org/llama.cpp/releases/tag/b13681)，3 是其草稿默认上限。同机 **32K 窗口、温度 0、单轮测试**，日常默认窗口为 128K。前三组为原始测量，项目版为补丁后同题复测。前四行用原始补全，最后一行用聊天接口，四组聊天都通过 4/4。
-
-中文编辑中，三组原版均通过 1/2，项目版通过 2/2，输出长度不同。续写正文不同，未评价质量。若想比较相同正文，优先看代码重构。[查看接受率、失败复查与完整计时](docs/benchmark.md)
+同机单轮实测，32K 窗口，温度 0。中文编辑通过率为官方版 1/2、本项目 2/2，输出长度不同。续写仅测速。[测试条件、接受率与完整结果](docs/benchmark.md)
 
 ## 这些收益来自哪里
 
 | 贡献者 | 工作与成效 |
 |---|---|
 | Meta Superintelligence Labs、nerkyor | Muse Glimmer 提供模型架构。nerkyor 完成 Coder393 后训练与 GGUF 量化。作者的 BF16 评测中，思考词元总量减少 37.5%，综合答对数 732 → 731 / 798 |
-| DFlash 研究团队、Inco AI、llama.cpp 与 ggml 社区 | 并行草稿、主模型验证、Vulkan 量化计算、缓存和服务接口。仅用官方程序，重构生成就从 7.19 提升到 28.67 词元/秒 |
-| Xtopia | 对配套草稿的 20 个前馈层权重重新量化，助手文件缩小 33.35%。全部草稿组共享这项成果 |
-| 本项目的 B390 优化 | 调整 Vulkan 矩阵与注意力内核，按验证收益改变草稿长度，复用未修改的代码和中文片段，校准中文后续候选。重构生成较官方同上限高 **62%** |
+| DFlash 研究团队、Inco AI、llama.cpp 与 ggml 社区 | 并行草稿、主模型验证、Vulkan 量化计算、缓存和服务接口。仅用[官方程序](https://github.com/ggml-org/llama.cpp/releases/tag/b13681)，重构速度就从 7.19 提升到 28.67 tps |
+| Xtopia（本项目） | 将草稿模型的 20 个前馈层权重重新量化为 Q2_K，文件缩小 **33.35%**，三组投机解码均使用这份草稿。针对 B390 优化矩阵和注意力内核，自适应调整草稿长度，复用原文片段并校准中文候选。重构速度较官方同上限高 **62%** |
 
 [贡献者、原始论文与上游合并记录](docs/credits.md) · [历代优化与退化样例](docs/history.md) · [逐题数据](benchmarks/b390-32k/v1.0.1/README.md)
 
 ## 快速开始
 
-准备 Windows x64、Intel Arc B390、Git、Python 3.10+、PowerShell 7.2+、Visual Studio C++ 桌面开发工具、CMake、Ninja 和 Vulkan SDK。两份模型约 14.9 GB，构建空间另计。先阅读[构建说明](engine/README.md)和[模型来源与许可](docs/models.md)。
+**请将引擎与上方两份 GGUF 配套使用。** 默认策略按这组权重调优，换用其他模型或量化版本可能无法启用相同优化。下方命令会构建引擎，并下载、校验两份模型（共约 14.9 GB）。
+
+需要 Windows x64、Intel Arc B390、Git、Python 3.10+、PowerShell 7.2+、Visual Studio C++ 桌面开发工具、CMake、Ninja 和 Vulkan SDK。详见[构建说明](engine/README.md)和[模型来源与许可](docs/models.md)。
 
 ```powershell
 git clone https://github.com/Xtopia5616/coder393-on-intel-arc-b390.git

@@ -1,15 +1,17 @@
-# 模型与校验
+# 配套模型与校验
 
 [返回首页](../README.md) · [校验和下载脚本](../scripts/models.py)
 
-此配置针对下面两份文件验证，下载链接固定到本次核对的版本。两份模型卡均标注 Apache-2.0。请一并阅读 [Coder393 模型卡第 7 节](https://huggingface.co/nerkyor/Muse-Glimmer-1.5-30B-Coder393-EfficientThink/blob/3e1508a670e83a619ee9b7d932455bfc4b752ede/README.md)、[Meta Muse 使用政策](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B/blob/main/USAGE_POLICY.md)和[草稿来源说明](https://huggingface.co/Xtopia/Muse-Glimmer-1.5-30B-Coder393-EfficientThink-Spellbreak-GGUF/blob/3b50624f52d505d380af200c23b3b8419ad6ce19/NOTICE)。项目的源码许可不替代权重条款。
+**[B390 推理引擎](../engine/README.md)按下表两份 GGUF 配套调优。** Xtopia（本项目）的 FFN Q2_K 草稿模型并行提出候选，nerkyor 的 Coder393 Q3_LynnStyle 主模型负责验证。默认启动器会同时加载这两份文件。换用其他权重时，兼容性和性能需另行验证。
+
+两份模型卡均标注 Apache-2.0。请一并阅读 [Coder393 模型卡第 7 节](https://huggingface.co/nerkyor/Muse-Glimmer-1.5-30B-Coder393-EfficientThink/blob/3e1508a670e83a619ee9b7d932455bfc4b752ede/README.md)、[Meta Muse 使用政策](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B/blob/main/USAGE_POLICY.md)和[草稿来源说明](https://huggingface.co/Xtopia/Muse-Glimmer-1.5-30B-Coder393-EfficientThink-Spellbreak-GGUF/blob/3b50624f52d505d380af200c23b3b8419ad6ce19/NOTICE)。项目的源码许可不替代权重条款。
 
 | 文件位置 | 固定版本与文件 | 字节数 |
 |---|---|---:|
 | `models/target.gguf` | [nerkyor / Muse-Glimmer-1.5-30B-Coder393-EfficientThink-Q3_LynnStyle.gguf](https://huggingface.co/nerkyor/Muse-Glimmer-1.5-30B-Coder393-EfficientThink/blob/3e1508a670e83a619ee9b7d932455bfc4b752ede/GGUF/Muse-Glimmer-1.5-30B-Coder393-EfficientThink-Q3_LynnStyle.gguf) | 13,813,944,800 |
 | `models/draft.gguf` | [Xtopia / dflash-Muse-Glimmer-1.5-30B-Coder393-Assistant-FFN_Q2_K.gguf](https://huggingface.co/Xtopia/Muse-Glimmer-1.5-30B-Coder393-EfficientThink-Spellbreak-GGUF/blob/3b50624f52d505d380af200c23b3b8419ad6ce19/dflash-Muse-Glimmer-1.5-30B-Coder393-Assistant-FFN_Q2_K.gguf) | 1,096,904,832 |
 
-只从 Xtopia 的仓库取上表所列的 **Assistant-FFN_Q2_K** 文件。目标模型来自 nerkyor。请核对量化名称，避免把同一目录中的其他变体混入对照。
+从 Xtopia 的仓库仅取 **Assistant-FFN_Q2_K** 文件。该仓库还提供其他变体，请使用表中固定版本的链接或[自动下载](#从-hugging-face-下载)。
 
 ### SHA-256
 

@@ -18,7 +18,7 @@
 
 - [Jian Chen、Yesheng Liang、Zhijian Liu 等人的 DFlash](https://github.com/z-lab/dflash#citation) 利用主模型提供的特征，并行提出一组草稿，再交给主模型验证。这样一次验证有机会提交多个词元。
 - [Inco AI 的 DFlash 2](https://inco.ai/blog/dflash2/) 改进了并行候选之间的选择和块内预测。团队在自己的评测中报告每次验证的有效产出增加，具体硬件与任务见原文。本机原版与项目版的草稿组都使用 DFlash2，不能把这项发明或其他硬件上的倍率归给本项目。
-- [Xtopia 的配套草稿发布](https://huggingface.co/Xtopia/Muse-Glimmer-1.5-30B-Coder393-EfficientThink-Spellbreak-GGUF/tree/3b50624f52d505d380af200c23b3b8419ad6ce19) 提供前馈层重量化文件。这里仅使用其中的 FFN Q2_K 助手。主模型取自 nerkyor，未使用该仓库的合并主模型。
+- Xtopia（本项目）对草稿模型的前馈层重新量化，发布了[与 B390 引擎配套的 FFN Q2_K 草稿模型](https://huggingface.co/Xtopia/Muse-Glimmer-1.5-30B-Coder393-EfficientThink-Spellbreak-GGUF/blob/3b50624f52d505d380af200c23b3b8419ad6ce19/dflash-Muse-Glimmer-1.5-30B-Coder393-Assistant-FFN_Q2_K.gguf)。三组投机解码测试都使用这份草稿，主模型均取自 nerkyor。
 
 我们按张量名核对了 [Q4_K_M 原始助手](https://huggingface.co/nerkyor/Muse-Glimmer-1.5-30B-Coder393-EfficientThink/tree/3e1508a670e83a619ee9b7d932455bfc4b752ede/GGUF) 与 FFN Q2_K 文件。81 个张量中，18 个 Q4_K 与 2 个 Q6_K 前馈层权重变为 Q2_K，另外 61 个张量的原始字节一致。文件从 1,645,665,408 降至 1,096,904,832 字节，节省 **548,760,576 字节（33.35%）**。这是文件大小之差，实际共享内存占用还包括工作区、缓存和其他开销。
 
@@ -38,7 +38,7 @@
 
 本轮没有逐个撤销这些上游提交。对它们可以确认实现内容和可用功能，不能给出一个个独立的 B390 提速百分比。
 
-## 4. 本项目继承的早期实验与公开版增量
+## 4. Xtopia（本项目）的 B390 引擎优化
 
 | 阶段 | 在前述基础上做的工作 | 可查证的例子 |
 |---|---|---|

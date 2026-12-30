@@ -1,5 +1,7 @@
 # Coder393 on Intel Arc B390 · 推理后端
 
+**这套引擎与 [Coder393 Q3_LynnStyle 主模型和 DFlash2 FFN Q2_K 草稿模型](../docs/models.md)配套使用。** 主模型验证草稿模型提出的候选。启动时，引擎会检查 GPU、两份模型的架构和推理参数。日志出现 `b390-profile match=1 auto=1` 表示 B390 自动策略已启用。权重版本请另用 `python -X utf8 -B scripts/models.py` 核对。
+
 这里提供 Windows x64 的 C++、GLSL 源码与构建脚本。公开版沿用本地封板的推理策略。内部的 `v33` 至 `v55` 是历史实现标识，便于核对调度、日志与校准参数。项目版本见 [VERSION](../VERSION)。
 
 ## 从源码构建
