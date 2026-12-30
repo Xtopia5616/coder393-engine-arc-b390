@@ -125,13 +125,15 @@ class ShortcutTests(unittest.TestCase):
                 with self.subTest(base=base, script=script):
                     result = self.invoke(base, script, "--dry-run")
                     self.assertEqual(result.returncode, 0, result.stderr)
-                    self.assertIn(str(self.app / "models" / model), result.stdout)
-                    self.assertIn(str(self.app / "models/draft.gguf"), result.stdout)
+                    # Windows runners can expose TEMP through its 8.3 alias.
+                    # Compare against the absolute long path printed by the launcher.
+                    self.assertIn(str((self.app / "models" / model).resolve()), result.stdout)
+                    self.assertIn(str((self.app / "models/draft.gguf").resolve()), result.stdout)
                     self.assertEqual(self.invoke(base, script, "--check").returncode, 1)
                     self.assertEqual(self.invoke(base, script, "--bad-option").returncode, 2)
             result = self.invoke(base, "start-spellbreak.cmd", "--model", "合并 模型.gguf", "--dry-run")
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn(str(self.app / "合并 模型.gguf"), result.stdout)
+            self.assertIn(str((self.app / "合并 模型.gguf").resolve()), result.stdout)
 
     def test_download_shortcuts_forward_arguments_and_exit_status(self):
         (self.app / "scripts").mkdir(exist_ok=True)
