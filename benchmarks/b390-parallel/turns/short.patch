@@ -1,0 +1,21 @@
+--- a/scripts/batch_probe.py
++++ b/scripts/batch_probe.py
+@@ -188,4 +188,5 @@
+     if a.no_queue_reuse:
+         env["CODER_B390_NO_QUEUE_REUSE"] = "1"
++    env["CODER_B390_TRY_SHORT_TURNS"] = "1"
+     run.validate_files(cmd, full=True)
+     run.validate_parallel(cmd)
+@@ -194,5 +195,5 @@
+                 slots=a.slots, target="spellbreak", length=a.length, rounds=a.rounds, keep_idle=a.keep_idle,
+                 no_batch_gemm=a.no_batch_gemm, checkpoints=a.checkpoints, dense_kv=a.dense_kv,
+-                no_queue_reuse=a.no_queue_reuse, change_slot=a.change_slot, pattern=a.pattern,
++                short_turns=True, no_queue_reuse=a.no_queue_reuse, change_slot=a.change_slot, pattern=a.pattern,
+                 cases=[], complete=False)
+     if a.gpu_memory:
+@@ -222,4 +223,5 @@
+         log = (a.out/"server.log").read_text(encoding="utf-8", errors="replace")
+         data["dispatch"] = dict(
++            merged=log.count("B390 short turn suffix="),
+             saves=log.count("saving prompt with length"),
+             restores=log.count("prompt cache restore took"),

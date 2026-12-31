@@ -1,0 +1,75 @@
+--- a/scripts/batch_probe.py
++++ b/scripts/batch_probe.py
+@@ -15,10 +15,10 @@
+ import time
+ 
+-ROOT = Path(__file__).resolve().parents[1]
++ROOT = next(p for p in Path(__file__).resolve().parents if (p/"scripts/batch_probe.py").is_file())
+ sys.path.insert(0, str(ROOT))
+ from launcher import run
+ from scripts import resident
+ from scripts.compare import binary_id, check, check_idle, save_report, service
+-from scripts.probe_slots import post
++from scripts.probe_slots import post, together
+ 
+ # Cover the neighboring dispatch paths as controls. A single 512-token history
+@@ -45,4 +45,5 @@
+         check(type(trace[key]) is int and trace[key] >= 0, "Invalid cache counts")
+     check(data.get("pattern", "counter") in ("code", "counter"), "Invalid input pattern")
++    check(type(data.get("separate", False)) is bool, "Invalid submission mode")
+     check(all(type(data.get(k, False)) is bool for k in ("dense_kv", "no_queue_reuse")), "Invalid switches")
+     change = data.get("change_slot")
+@@ -79,4 +80,6 @@
+         for i, (r, size) in enumerate(zip(b["rows"], sizes, strict=True)):
+             resident.validate_row(r, False)
++            if data.get("separate"):
++                check(r["slot"] == i, "Pinned slot changed")
+             check(r["prompt"] == size and r["cached"] == lengths[i], "History lost or slot swapped")
+             lengths[i] += size
+@@ -112,4 +115,5 @@
+                             all_ms=mid(WIDTHS), dispatch=data["dispatch"],
+                             keep_idle=data["keep_idle"], no_batch_gemm=data["no_batch_gemm"],
++                            separate=data.get("separate", False),
+                             runtime=data["runtime"], slots=data["slots"], rows=len(rows),
+                             same_first=sum(a[0][0] == b[0][0] for a, b in rows),
+@@ -129,5 +133,5 @@
+         slot = d.get("change_slot")
+         check(slot is not None and inputs.keys() == base.keys(), "Unmatched schedules")
+-        for k in ("files", "checkpoints", "keep_idle", "no_batch_gemm", "no_queue_reuse", "dense_kv", "pattern", "length"):
++        for k in ("files", "checkpoints", "keep_idle", "no_batch_gemm", "no_queue_reuse", "dense_kv", "pattern", "separate", "length"):
+             check(d.get(k) == ref.get(k), "Unmatched settings")
+         check(all(r["slot"] == q["slot"] for b, a in zip(d["cases"], ref["cases"], strict=True)
+@@ -139,4 +143,13 @@
+                             same_top6=sum(a == b for a, b in pairs)))
+     return reports
++
++
++def sample_clients(base, inputs):
++    """Issue separate, pinned HTTP requests behind one client-side barrier."""
++    queries = [resident.request(i, row, 1) for i, row in enumerate(inputs)]
++    start = time.perf_counter()
++    replies = together(base, queries)
++    elapsed = round(1000*(time.perf_counter()-start), 3)
++    return elapsed, [resident.result(q, r) for q, r in zip(queries, replies, strict=True)]
+ 
+ 
+@@ -195,5 +208,5 @@
+                 no_batch_gemm=a.no_batch_gemm, checkpoints=a.checkpoints, dense_kv=a.dense_kv,
+                 no_queue_reuse=a.no_queue_reuse, change_slot=a.change_slot, pattern=a.pattern,
+-                cases=[], complete=False)
++                separate=a.separate, cases=[], complete=False)
+     if a.gpu_memory:
+         data["gpu_process"] = {}
+@@ -215,5 +228,5 @@
+                         offset = len(history) - a.length - 11*i
+                         history.extend(blocks[i][offset:offset+widths[i]])
+-                ms, rows = sample(base, histories)
++                ms, rows = sample_clients(base, histories) if a.separate else sample(base, histories)
+                 data["cases"].append(dict(turn=turn, width=n, ms=ms, rows=rows))
+                 if turn < 0 or len(data["cases"]) % len(WIDTHS) == 1:
+@@ -240,4 +253,5 @@
+     action.add_argument("--compare", type=Path, nargs="+", help="recompute without starting the model")
+     action.add_argument("--compare-peers", type=Path, nargs="+", help="verify other rows after --change-slot")
++    p.add_argument("--separate", action="store_true", help="barrier-started HTTP requests pinned to distinct slots")
+     p.add_argument("--change-slot", type=int, help="reverse part of one history by logical index")
+     p.add_argument("--pattern", choices=("code", "counter"), default="counter")
