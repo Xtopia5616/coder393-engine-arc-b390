@@ -148,6 +148,12 @@ python -B scripts/report_parallel.py "$dir/stagger-2/run.json"
 
 测试工具的 `--batch-size` 同时改变逻辑批和微批大小。可选 128、256、512、768 或 1024。后两档实验在测量进程中将 `CODER_V39_UB512` 设为 2，允许使用相应矩阵宽度的 Vulkan 路径。日常启动配置保留 512。
 
+### 查看首字和输入复用
+
+在 `run.json` 的每个 `batches` 条目中，`first_seen_ms` 从整批开始计时，取各请求 `offset_ms + first_ms` 的最小值。零毫秒有效。没有可见输出时为 `null`。`missing_first` 统计没有首字时间的请求数。只要有一条缺失，整批的 `last_first_ms` 和 `median_first_ms` 就为 `null`。报告中的 p95 使用每个请求自己的起点，排除预热。
+
+`cache_hit_pct` 是全批输入复用的百分比，用已缓存的词元总数除以已缓存和本次重新计算的词元总数，再乘 100。分母为零时为 `null`。这些指标都保留失败和未评分的请求。单条结果在 `rows` 中，旧记录可用 `scripts.concurrency.summarize_burst(group, repeat, rows)` 重算。
+
 ### 记录推理进程的 GPU 内存
 
 Windows 上可以给 `scripts/concurrency.py` 加 `--gpu-memory`。需要 PowerShell 7（`pwsh`）和系统的 `GPU Process Memory` 性能计数器。脚本在服务就绪后等第一份读数，再开始发请求。未指定时不启动采样进程。该参数不影响日常启动或物理内存保护。

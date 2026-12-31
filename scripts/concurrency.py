@@ -153,13 +153,24 @@ def burst(base, group, repeat, show_failures=False, *, reverse=False):
         return {**row, "offset_ms": round((begin-start[0])*1000, 2), "end_ms": round((clock()-start[0])*1000, 2)}
     with ThreadPoolExecutor(max_workers=len(names)) as pool:
         rows = list(pool.map(worker, names))
+    return summarize_burst(group, repeat, rows)
+
+
+def summarize_burst(group, repeat, rows):
+    """Keep every response, including ungraded output and early stops."""
     wall = max(r["end_ms"] for r in rows) / 1000
-    first = [r["first_ms"]+r["offset_ms"] for r in rows if r["first_ms"] is not None]
+    first = [r["first_ms"] + r["offset_ms"] for r in rows if r.get("first_ms") is not None]
+    missing = len(rows) - len(first)
+    cached = sum(r["cached"] for r in rows)
+    inputs = cached + sum(r["prompt"] for r in rows)
     bad = [r["name"] for r in rows if r["ok"] is False]
     return dict(group=group, repeat=repeat, wall_s=round(wall, 5),
                 sum_tps=round(sum(r["n"] for r in rows)/wall, 2),
-                median_first_ms=round(statistics.median(first), 2) if len(first) == len(rows) else None,
-                last_first_ms=round(max(first), 2) if len(first) == len(rows) else None,
+                first_seen_ms=round(min(first), 2) if first else None,
+                missing_first=missing,
+                median_first_ms=None if missing else round(statistics.median(first), 2),
+                last_first_ms=None if missing else round(max(first), 2),
+                cache_hit_pct=round(100 * cached / inputs, 2) if inputs else None,
                 failed=bad, rows=rows)
 
 
