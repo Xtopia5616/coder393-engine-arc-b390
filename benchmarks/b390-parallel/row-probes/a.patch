@@ -1,0 +1,24 @@
+diff --git a/src/llama-kv-cache.cpp b/src/llama-kv-cache.cpp
+--- a/src/llama-kv-cache.cpp
++++ b/src/llama-kv-cache.cpp
+@@ -8,6 +8,7 @@
+ #include <algorithm>
+ #include <cassert>
+ #include <cmath>
++#include <cstdlib>
+ #include <cstring>
+ #include <limits>
+ #include <map>
+@@ -1528,8 +1529,11 @@
+ }
+ 
+ uint32_t llama_kv_cache::get_n_kv_rows(const llama_ubatch & ubatch) const {
+-    if (n_stream != 1) {
++    // Keep short speculative verification on B390's dense, masked decode.
++    // Row lists avoid scanning unrelated histories during long prefills.
++    static const bool b390_parallel = std::getenv("CODER_B390_PARALLEL") != nullptr;
++    if (n_stream != 1 || (b390_parallel && ubatch.n_tokens <= 32)) {
+         return 0;
+     }
+ 
+     const uint32_t n_slices = get_n_kv_slices(ubatch);
