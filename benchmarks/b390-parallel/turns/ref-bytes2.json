@@ -1,0 +1,180 @@
+{
+ "profile": "b390",
+ "runtime": "1.1.0-rc.5",
+ "files": {
+  "llama-server.exe": "8d4f73368e57181c03b5ab6b6f0dc50f9c2830005c0885420d75dcf7bf44af60",
+  "llama-server-impl.dll": "e7cb1e8b062f518cafcde8276336cb1cc342d7a001e60870180b36173c7cb024",
+  "llama-common.dll": "378a8ca03fa32744fbf517a2e30b09b482a69f575d2bf81d0e797a63ef9eaa8e",
+  "llama.dll": "8b3455c6dc0f5ed82e99f5b1ebd937ece60b11d106624c1ee59e5b21644919c4",
+  "ggml.dll": "4d37992ab66842a049fe49fe1d8fc3a72c9ca0db5e6ff3f4c526073ab9ff9df6",
+  "ggml-base.dll": "ea0fe87e4edd00a8bf1af68e4c0abcf9926609fc0700060219acb2409a0deec3",
+  "ggml-cpu.dll": "8eeb97e80fab8c796fbf7881adca1b2acbfa9db04a87dddef8fb99a41794004d",
+  "ggml-vulkan.dll": "535578c104568fc3e8d9e5be823b7a8e3eba88a2cad9e2d051d98a740471ec19",
+  "mtmd.dll": "0aa8ca35c1555b0425c45b63aa6380bdaca9b6417b45a3405a6e1d1ff0f1370d"
+ },
+ "slots": 2,
+ "target": "spellbreak",
+ "complete": true,
+ "gpu_process": {
+  "samples": 4,
+  "first": {
+   "shared_bytes": 16317247488,
+   "dedicated_bytes": 0,
+   "committed_bytes": 16317247488
+  },
+  "peak": {
+   "shared_bytes": 16374931456,
+   "dedicated_bytes": 0,
+   "committed_bytes": 16374931456
+  },
+  "interval_s": 1
+ },
+ "min_free_mib": 1257,
+ "ready_s": 22.442,
+ "ctx": 65536,
+ "char": [
+  240,
+  160,
+  128,
+  128
+ ],
+ "lead": {
+  "id": 183,
+  "piece": [
+   240
+  ]
+ },
+ "plain": 70,
+ "rows": {
+  "partial": [
+   {
+    "slot": 0,
+    "tokens": [
+     183
+    ],
+    "ids": [],
+    "pieces": [],
+    "counts": []
+   },
+   {
+    "slot": 1,
+    "tokens": [
+     183
+    ],
+    "ids": [],
+    "pieces": [],
+    "counts": []
+   }
+  ],
+  "ascii": [
+   {
+    "slot": 0,
+    "tokens": [
+     70
+    ],
+    "ids": [
+     70
+    ],
+    "pieces": [
+     [
+      90
+     ]
+    ],
+    "counts": [
+     6
+    ]
+   },
+   {
+    "slot": 1,
+    "tokens": [
+     70
+    ],
+    "ids": [
+     70
+    ],
+    "pieces": [
+     [
+      90
+     ]
+    ],
+    "counts": [
+     6
+    ]
+   }
+  ],
+  "complete": [
+   {
+    "slot": 0,
+    "tokens": [
+     183,
+     254,
+     222,
+     222,
+     200001
+    ],
+    "ids": [
+     222,
+     200001
+    ],
+    "pieces": [
+     [
+      240,
+      160,
+      128,
+      128
+     ],
+     []
+    ],
+    "counts": [
+     6,
+     6
+    ]
+   },
+   {
+    "slot": 1,
+    "tokens": [
+     183,
+     254,
+     222,
+     222,
+     200001
+    ],
+    "ids": [
+     222,
+     200001
+    ],
+    "pieces": [
+     [
+      240,
+      160,
+      128,
+      128
+     ],
+     []
+    ],
+    "counts": [
+     6,
+     6
+    ]
+   }
+  ]
+ },
+ "dispatch": {
+  "compact_prefill": false,
+  "mixed_graphs": 0,
+  "deferred_batches": 0,
+  "deferred_tokens": 0,
+  "deferred_by_slot": {},
+  "prompt_cache": {
+   "prompts_at_peak": 4,
+   "peak_mib": 0.904,
+   "limit_mib": 1024.0
+  },
+  "cache_evictions": 0
+ },
+ "scores": {
+  "partial": 0,
+  "ascii": 2,
+  "complete": 0
+ }
+}
