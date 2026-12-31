@@ -44,9 +44,14 @@ def digest(data):
 
 
 def binary_id(exe):
-    return {"llama-server.exe": digest(exe.read_bytes()),
-            "llama-server-impl.dll": digest(exe.with_name("llama-server-impl.dll").read_bytes()),
-            "ggml-vulkan.dll": digest(exe.with_name("ggml-vulkan.dll").read_bytes())}
+    # A KV or draft change may affect only llama.dll or llama-common.dll.
+    # Keep the original three mandatory names for earlier upstream builds.
+    files = {"llama-server.exe": digest(exe.read_bytes())}
+    for name in run.RUNTIME_LIBS:
+        lib = exe.with_name(name)
+        if name in ("llama-server-impl.dll", "ggml-vulkan.dll") or lib.is_file():
+            files[name] = digest(lib.read_bytes())
+    return files
 
 
 def check(flag, message):

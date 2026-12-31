@@ -14,6 +14,23 @@ from scripts import compare, report, workloads
 
 
 class CommandTests(unittest.TestCase):
+    def test_binary_id_includes_kv_and_draft_changes_but_excludes_unrelated_files(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            server = root / "llama-server.exe"
+            for name in (server.name, *compare.run.RUNTIME_LIBS, "unrelated.dll", "vk_pipeline_cache.bin"):
+                (root / name).write_bytes(name.encode())
+            first = compare.binary_id(server)
+            self.assertEqual(set(first), {server.name, *compare.run.RUNTIME_LIBS})
+            for name in ("llama.dll", "llama-common.dll"):
+                (root / name).write_bytes(b"different")
+                second = compare.binary_id(server)
+                self.assertEqual([key for key in first if first[key]!=second[key]], [name])
+                first = second
+            (root / "ggml-vulkan.dll").unlink()
+            with self.assertRaises(FileNotFoundError):
+                compare.binary_id(server)
+
     def test_only_the_selected_backend_gets_extensions(self):
         args = Namespace(stock=Path("stock/llama-server.exe"), server=Path("custom/llama-server.exe"),
                          model=Path("test models/main.gguf"), draft=Path("test models/draft.gguf"),
