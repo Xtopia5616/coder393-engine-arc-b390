@@ -12,6 +12,61 @@ ORDER = ["short", "code", "edit", "chat", "generate", "four", "mixed", "isolate4
 
 
 class BenchmarkDataTests(unittest.TestCase):
+    def test_rc4_rolling_histories_restore_only_exact_system_prefixes(self):
+        folder = DATA/"rc4"
+        runs = [json.loads((folder/(name+".json")).read_bytes()) for name in ("fold-2-evict", "fold-2", "fold-4")]
+        self.assertEqual([r["evict_system"] for r in runs], [True, False, False])
+        report = report_parallel.compare(runs)
+        self.assertFalse(report["ok"])
+        self.assertTrue(report_parallel.compare(runs[1:])["ok"])
+        for raw, result, count, ms in zip(runs,report["runs"],(0,2,4),(3465.3,478.3,675.2)):
+            self.assertEqual(raw["files"], runs[0]["files"])
+            self.assertEqual(raw["runtime"], "1.1.0-rc.4")
+            self.assertGreaterEqual(raw["min_free_mib"],256)
+            self.assertEqual(result["checks"]["fold_probe"], bool(count))
+            f = result["fold"]
+            self.assertEqual((f["common"],f["cached"],f["restored"]),(1173*raw["slots"],1170*count,count))
+            self.assertEqual(round(f["prompt_ms"],1),ms)
+            self.assertEqual(f["changed_max"],41)
+        control = runs[0]["fold_probe"]
+        control["ok"] = True
+        with self.assertRaisesRegex(ValueError, "Fold summary"):
+            report_parallel.compare(runs)
+        control["ok"] = False
+        sample = runs[1]["fold_probe"]["batches"][11]["rows"][1]
+        sample["cached"] = 42
+        with self.assertRaisesRegex(ValueError, "Invalid fold prefix"):
+            report_parallel.compare(runs)
+        sample.update(cached=0,request="0"*64)
+        with self.assertRaisesRegex(ValueError, "Fold input changed"):
+            report_parallel.compare(runs)
+
+    def test_rc4_growth_crosses_sliding_window_and_each_fork_keeps_its_final_token(self):
+        folder = DATA/"rc4"
+        files = json.loads((folder/"slots-2.json").read_bytes())["files"]
+        lengths = [192,384,1024,1536,2047,2048,2049,2210,2816]
+        for slots in (2,4):
+            d = json.loads((folder/f"growth-{slots}.json").read_bytes())
+            self.assertTrue(report_parallel.compare([d])["ok"])
+            self.assertEqual((d["files"],d["slots"]),(files,slots))
+            batches = d["growth"]["batches"]
+            self.assertEqual([b["length"] for b in batches], lengths)
+            for previous, b in zip([0]+lengths,batches):
+                self.assertEqual(b["expected_cached"],previous)
+                self.assertEqual([r["slot"] for r in b["rows"]],list(range(slots)))
+                for r in b["rows"]:
+                    self.assertTrue(r["ok"])
+                    self.assertEqual((r["cached"],r["prompt"],r["n"]),(previous,b["length"]-previous,1))
+            forks = d["prefix_probe"]["batches"]
+            self.assertEqual(len(forks),2)
+            for fork in forks:
+                rows = fork["rows"]
+                self.assertEqual(sorted(r["slot"] for r in rows),list(range(slots)))
+                self.assertEqual(fork["threshold"],min(r["total"] for r in rows)-1)
+                self.assertTrue(fork["ok"])
+                self.assertEqual(sum(r["cached"]<fork["threshold"] for r in rows),1)
+                self.assertTrue(all(0<r["prompt"]==r["total"]-r["cached"] for r in rows))
+
     def test_rc4_staggered_runs_measure_overlapping_streams_and_same_cold_requests(self):
         folder = DATA/"rc4"
         files = json.loads((folder/"slots-2.json").read_bytes())["files"]

@@ -345,9 +345,12 @@ class ConcurrentMeasurementTests(unittest.TestCase):
     def test_supplemental_checks_cannot_be_silently_lost(self):
         run = self.example()
         run["cancellation"] = dict(donor_ended_early=True, peer=dict(ok=True), reused=dict(failed=[]))
-        run["peers"] = run["probe"] = run["hot_cache"] = run["prefix_probe"] = run["growth"] = run["fold_probe"] = dict(ok=True)
+        run["peers"] = run["probe"] = run["hot_cache"] = run["prefix_probe"] = run["growth"] = dict(ok=True)
         self.assertTrue(report_parallel.compare([run])["ok"])
-        for key in ("probe", "hot_cache", "peers", "prefix_probe", "growth", "fold_probe", "cancellation"):
+        for mark in (True,False):
+            with self.assertRaisesRegex(ValueError, "Missing fold round"):
+                report_parallel.compare([{**run, "fold_probe":dict(ok=mark)}])
+        for key in ("probe", "hot_cache", "peers", "prefix_probe", "growth", "cancellation"):
             result = report_parallel.compare([{**run, key:dict(ok=False)}])
             self.assertFalse(result["ok"])
             self.assertFalse(result["runs"][0]["checks"][key])

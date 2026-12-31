@@ -1,7 +1,9 @@
 """Compare paired runs from scripts/concurrency.py. No server or model required."""
 import argparse
 import json
+import math
 from pathlib import Path
+import re
 from statistics import median
 import sys
 
@@ -9,6 +11,38 @@ import sys
 def require(ok, message):
     if not ok:
         raise ValueError(message)
+
+
+def summarize_fold(data, slots, signatures):
+    """Validate a history substitution and the following changed-system control."""
+    batches = data.get("batches", [])
+    require(slots in (2, 4) and [b["turn"] for b in batches] == list(range(12)), "Missing fold round")
+    previous = [0] * slots
+    for turn, batch in enumerate(batches):
+        rows = batch["rows"]
+        require([r["slot"] for r in rows] == list(range(slots)), "Invalid fold slot order")
+        for i, r in enumerate(rows):
+            require(r.get("observed_slot") in (i, None), "Fold slot changed")
+            sig = (r["request"], r["input"], r["common"])
+            require(re.fullmatch("[a-f0-9]{64}", r["request"]) and
+                    signatures.setdefault((turn, i), sig) == sig, "Fold input changed")
+            require(all(type(r[k]) is int for k in ("cached", "common", "input")) and
+                    r["input"] > 0 and 0 <= r["cached"] <= r["common"] <= min(previous[i], r["input"]),
+                    "Invalid fold prefix")
+            require(math.isfinite(r["prompt_ms"]) and r["prompt_ms"] >= 0, "Invalid fold time")
+            if turn == 9:
+                require(r["input"] > 2048, "Fold history too short")
+            if turn == 10:
+                require(r["common"] > 512, "Missing shared system prefix")
+            if turn == 11:
+                require(r["common"] < 128, "Missing changed-system control")
+            require(r["ok"] is (turn != 10 or r["cached"] >= r["common"] - 32), "Fold verdict differs")
+            previous[i] = r["input"]
+    rows = batches[10]["rows"]
+    require(data.get("ok") is all(r["ok"] for r in rows), "Fold summary differs")
+    return dict(restored=sum(r["ok"] for r in rows), common=sum(r["common"] for r in rows),
+                cached=sum(r["cached"] for r in rows), prompt_ms=median(r["prompt_ms"] for r in rows),
+                changed_max=max(r["cached"] for r in batches[11]["rows"]))
 
 
 def summarize_staggered(data, slots):
@@ -54,6 +88,7 @@ def compare(runs):
     require(len(runs) > 0, "Provide one or more runs")
     output = {"target": runs[0]["target"], "total_ctx": runs[0]["total_ctx"], "runs": []}
     order = None
+    fold_inputs = {}
     for run in runs:
         require(run.get("complete") is True, "Incomplete run")
         require(run["target"] == output["target"] and run["total_ctx"] == output["total_ctx"],
@@ -91,6 +126,8 @@ def compare(runs):
         if "batch_size" in run:
             result["batch_size"] = run["batch_size"]
             result["ub512_mode"] = run.get("ub512_mode")
+        if "fold_probe" in run:
+            result["fold"] = summarize_fold(run["fold_probe"], run["slots"], fold_inputs)
         if "staggered" in run:
             require(run.get("batch_size") in (128,256,512,768,1024), "Missing or unsupported staggered batch size")
             result["staggered"] = summarize_staggered(run["staggered"],run["slots"])
@@ -148,6 +185,10 @@ def render(report):
         warm = ", ".join(run["warmup_failed"]) or "none"
         print(f'- {run["slots"]} slot(s), {run["passed"]}/{run["checked"]} passed, '
               f'{run["ungraded"]} ungraded, warm-up failures {warm} {checks}'.rstrip())
+        if "fold" in run:
+            row = run["fold"]
+            print(f'  + restored {row["restored"]}/{run["slots"]}, cached {row["cached"]}/{row["common"]} shared '
+                  f'tokens, median prefill {row["prompt_ms"]:.1f} ms, changed-system max {row["changed_max"]}')
         for name, row in run.get("staggered",{}).items():
             def ms(key):
                 return "-" if row[key] is None else str(round(row[key]))

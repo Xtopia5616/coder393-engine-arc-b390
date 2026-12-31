@@ -48,3 +48,22 @@ python -B scripts/report_parallel.py "$d/slots-1.json" "$d/slots-2.json" "$d/slo
 python -B scripts/report_parallel.py benchmarks/b390-parallel/rc4/stagger-2-512.json
 python -B scripts/concurrency.py --server runtime/parallel/llama-server.exe --slots 2 --out bench-runs/check-stagger --stagger-test --runs 3 --warmup 0 --batch-size 512 --groups short
 ```
+
+## 长历史替换和精确前缀
+
+每槽先用独立的系统提示，将聊天输入从 1,180 个词元扩展到 2,638 个词元，再保留系统提示、用短消息替换之前的长历史，最后换掉系统提示。每轮独立计算分词后与前一个请求的最长公共前缀。每次只生成一个词元，此项仅测预填充和复用边界。
+
+| 数据 | 替换后各槽复用 / 共同词元 | 替换后预填充中位数 | 换系统提示后单槽最大复用 |
+|---|---:|---:|---:|
+| [双槽关闭系统检查点保护](fold-2-evict.json) | 每槽 0 / 1,173 | 3,465.3 毫秒 | 41 |
+| [双槽默认](fold-2.json) | 每槽 1,170 / 1,173 | 478.3 毫秒 | 41 |
+| [四槽默认](fold-4.json) | 每槽 1,170 / 1,173 | 675.2 毫秒 | 41 |
+
+将 `--fold-test --groups short --runs 1 --warmup 0` 传给 `scripts/concurrency.py`。关闭保护的双槽另传 `--evict-system`，预期因复用不足而以 1 退出。换系统提示后实际公共前缀为 41 个词元。离线对照命令如下，也会报告预期失败。
+
+```powershell
+$d = 'benchmarks/b390-parallel/rc4'
+python -B scripts/report_parallel.py "$d/fold-2-evict.json" "$d/fold-2.json" "$d/fold-4.json"
+```
+
+另外独立测了[双槽连续追加与分叉](growth-2.json)和[四槽连续追加与分叉](growth-4.json)。每个槽都从不同词元开始，在 192、384、1,024、1,536、2,047、2,048、2,049、2,210、2,816 这 9 个位置请求一个词元。54 条缓存计数均与上一轮完整输入长度相同，首次均为 0。对相同或具有包含关系的输入再做两种顺序的批量预填充。4 批中每批只有一个请求需要从头计算，各自至少保留一个输入词元用于最终预测。对应参数为 `--growth-test --prefix-test --groups short --runs 1 --warmup 0`。

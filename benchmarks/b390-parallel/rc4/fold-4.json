@@ -1,0 +1,632 @@
+{
+  "profile": "b390",
+  "version": "1.1.0-rc.4",
+  "runtime": "1.1.0-rc.4",
+  "slots": 4,
+  "cap": null,
+  "fixed": null,
+  "total_ctx": 131072,
+  "unified": true,
+  "expect_auto": true,
+  "checkpoints": 6,
+  "keep_idle": false,
+  "keep_siblings": false,
+  "keep_checkpoints": false,
+  "separate_turns": false,
+  "couple_copy": false,
+  "evict_system": false,
+  "qmax": null,
+  "reference_attention": false,
+  "dense": true,
+  "share": true,
+  "target": "spellbreak",
+  "complete": true,
+  "files": {
+    "llama-server.exe": "4bf9c59f8dc4acdeb66bab3ddd4cc25ef19c30f10d129c86ea0ca23dd8d35b4c",
+    "llama-server-impl.dll": "34b3959ab1087583cc298a1b32eb4e76696f4d1f9d4b3702a05a841215937d36",
+    "ggml-vulkan.dll": "7d29da0562253e7e5f4ca9002bb6c7e6e8432b365992ecdffbbcca46f4ec4379"
+  },
+  "batches": [
+    {
+      "group": "short",
+      "repeat": 0,
+      "wall_s": 2.34791,
+      "sum_tps": 7.24,
+      "median_first_ms": 1788.94,
+      "last_first_ms": 1789.01,
+      "failed": [],
+      "rows": [
+        {
+          "name": "notice",
+          "group": "short",
+          "request": "8585dcc18e0e1560023ec300dcb6886e1863f877df033b8f370632b3cbdeb97f",
+          "output": "18037820e05f5db62eb45843b34022982b9d98ee03404760c86abd9299e31d6c",
+          "ok": true,
+          "stop": "eos",
+          "n": 11,
+          "limit": 32,
+          "stop_marker": null,
+          "cached": 0,
+          "prompt": 129,
+          "pp_ms": 1717.634,
+          "decode_ms": 559.269,
+          "first_ms": 1788.78,
+          "wall_ms": 2347.59,
+          "accepted": 8,
+          "proposed": 12,
+          "offset_ms": 0.23,
+          "end_ms": 2347.91
+        },
+        {
+          "name": "ids",
+          "group": "short",
+          "request": "31cf5f45b9561477a8b0dc8bf56ac4b3ca080c568f1c3365da66f65ba069cd55",
+          "output": "de6d8a34d96c1424f0bce19510a8d9378f6e38bcc69b49e46fa4e73e0c41a737",
+          "ok": true,
+          "stop": "word",
+          "n": 6,
+          "limit": 24,
+          "stop_marker": "newline",
+          "cached": 0,
+          "prompt": 55,
+          "pp_ms": 1717.023,
+          "decode_ms": 558.424,
+          "first_ms": 1788.86,
+          "wall_ms": 2347.05,
+          "accepted": 3,
+          "proposed": 12,
+          "offset_ms": 0.01,
+          "end_ms": 2347.24
+        }
+      ]
+    }
+  ],
+  "min_free_mib": 2332,
+  "ready_s": 19.397,
+  "ctx": 32768,
+  "fold_probe": {
+    "batches": [
+      {
+        "turn": 0,
+        "rows": [
+          {
+            "slot": 0,
+            "observed_slot": null,
+            "request": "12a2884a04c093de27a2a685be36f0e62bfae7d7c624968e9d928c3810d48201",
+            "ok": true,
+            "input": 1180,
+            "common": 0,
+            "cached": 0,
+            "prompt_ms": 3693.25
+          },
+          {
+            "slot": 1,
+            "observed_slot": null,
+            "request": "ed7d91e3643b0490cd190e3e8de969310624be63bc69fe0b9f5a30cacd0a8bfb",
+            "ok": true,
+            "input": 1180,
+            "common": 0,
+            "cached": 0,
+            "prompt_ms": 4698.749
+          },
+          {
+            "slot": 2,
+            "observed_slot": null,
+            "request": "2ec38bfd38b3b6aa3fc0f8d5f48a82152fe0e271585b076e77a4068465d04ebd",
+            "ok": true,
+            "input": 1180,
+            "common": 0,
+            "cached": 0,
+            "prompt_ms": 4546.271
+          },
+          {
+            "slot": 3,
+            "observed_slot": null,
+            "request": "f8cbb24c23bdbe603b4fb5eebdf5f1db67435ff0caac071b6e27e93258a7d306",
+            "ok": true,
+            "input": 1180,
+            "common": 0,
+            "cached": 0,
+            "prompt_ms": 8396.149
+          }
+        ]
+      },
+      {
+        "turn": 1,
+        "rows": [
+          {
+            "slot": 0,
+            "observed_slot": null,
+            "request": "f462e81ac92d9cca4dde693d24bc4bcd6589da270722fa912649979ab2e478ac",
+            "ok": true,
+            "input": 1342,
+            "common": 1177,
+            "cached": 1177,
+            "prompt_ms": 2699.928
+          },
+          {
+            "slot": 1,
+            "observed_slot": null,
+            "request": "d5e2e4884f185efcd5205b0fe75933c9534228a9f65cf0afe82650e0715ea24c",
+            "ok": true,
+            "input": 1342,
+            "common": 1177,
+            "cached": 1177,
+            "prompt_ms": 2690.652
+          },
+          {
+            "slot": 2,
+            "observed_slot": null,
+            "request": "4a09df4e1119c21df04b8ca47ffd4b314dba6f73364caf0efc09159672969358",
+            "ok": true,
+            "input": 1342,
+            "common": 1177,
+            "cached": 1177,
+            "prompt_ms": 2681.772
+          },
+          {
+            "slot": 3,
+            "observed_slot": null,
+            "request": "9a6c87c26741d7006744351abb235357d258ea89f40c23ca2681581c62868028",
+            "ok": true,
+            "input": 1342,
+            "common": 1177,
+            "cached": 1177,
+            "prompt_ms": 2855.228
+          }
+        ]
+      },
+      {
+        "turn": 2,
+        "rows": [
+          {
+            "slot": 0,
+            "observed_slot": null,
+            "request": "13e49f50ccd0f534199f6a2a2a79d5a9a8504fca6014c6123010c6f0079a55cd",
+            "ok": true,
+            "input": 1504,
+            "common": 1339,
+            "cached": 1339,
+            "prompt_ms": 2743.311
+          },
+          {
+            "slot": 1,
+            "observed_slot": null,
+            "request": "db6b93594e3b77f2b01dece8edcfe3c037cda767a9e0fded94ae0ada6bcf6a82",
+            "ok": true,
+            "input": 1504,
+            "common": 1339,
+            "cached": 1339,
+            "prompt_ms": 2733.065
+          },
+          {
+            "slot": 2,
+            "observed_slot": null,
+            "request": "40269e854d690bfd972597d1ebbab718f5822dcc2f2191e5fd214593984d5dbf",
+            "ok": true,
+            "input": 1504,
+            "common": 1339,
+            "cached": 1339,
+            "prompt_ms": 2723.781
+          },
+          {
+            "slot": 3,
+            "observed_slot": null,
+            "request": "49cd0c55af7d0ab40a0619b8f621427faa4225e9f08d4bc6b8dabde23f2f7568",
+            "ok": true,
+            "input": 1504,
+            "common": 1339,
+            "cached": 1339,
+            "prompt_ms": 2898.037
+          }
+        ]
+      },
+      {
+        "turn": 3,
+        "rows": [
+          {
+            "slot": 0,
+            "observed_slot": null,
+            "request": "e7ea625ca8c160b30540e16f5b9617051c519128f5c5f1c795e396679b7f8a8a",
+            "ok": true,
+            "input": 1666,
+            "common": 1501,
+            "cached": 1501,
+            "prompt_ms": 2820.37
+          },
+          {
+            "slot": 1,
+            "observed_slot": null,
+            "request": "f36d677a1eab1e87f5370be291128fedba0f52bcf7a9a64c158c9c62de914958",
+            "ok": true,
+            "input": 1666,
+            "common": 1501,
+            "cached": 1501,
+            "prompt_ms": 2808.986
+          },
+          {
+            "slot": 2,
+            "observed_slot": null,
+            "request": "6168e00cb3109992f6c084f0164699badccd5985a12669baff5d75483588ccc3",
+            "ok": true,
+            "input": 1666,
+            "common": 1501,
+            "cached": 1501,
+            "prompt_ms": 2798.484
+          },
+          {
+            "slot": 3,
+            "observed_slot": null,
+            "request": "281bb7c13b4c7778c740dd21b9b31adcffca262b50b2ebf19b19d6c6ee29e452",
+            "ok": true,
+            "input": 1666,
+            "common": 1501,
+            "cached": 1501,
+            "prompt_ms": 2969.532
+          }
+        ]
+      },
+      {
+        "turn": 4,
+        "rows": [
+          {
+            "slot": 0,
+            "observed_slot": null,
+            "request": "e1023b901813c15fdc3442a936161a5bc94cfe3abac4914de5475707f6ae05aa",
+            "ok": true,
+            "input": 1828,
+            "common": 1663,
+            "cached": 1663,
+            "prompt_ms": 2867.603
+          },
+          {
+            "slot": 1,
+            "observed_slot": null,
+            "request": "2315e9bf398a2803883db1063b2fb9735ab303cb40c369923b5b2226e8d0ae9c",
+            "ok": true,
+            "input": 1828,
+            "common": 1663,
+            "cached": 1663,
+            "prompt_ms": 2856.096
+          },
+          {
+            "slot": 2,
+            "observed_slot": null,
+            "request": "aa49ba7978a809c401539b10091bc8b98d7aa123e86c3e7b6944ccd5342ab03a",
+            "ok": true,
+            "input": 1828,
+            "common": 1663,
+            "cached": 1663,
+            "prompt_ms": 2842.654
+          },
+          {
+            "slot": 3,
+            "observed_slot": null,
+            "request": "c430cfc186147ae5918a9284326f90412399766679e753d55ddff9467f35943d",
+            "ok": true,
+            "input": 1828,
+            "common": 1663,
+            "cached": 1663,
+            "prompt_ms": 3022.157
+          }
+        ]
+      },
+      {
+        "turn": 5,
+        "rows": [
+          {
+            "slot": 0,
+            "observed_slot": null,
+            "request": "fb43c1dfa76a76ca122765fde2caf2324e9d4c9eb81f19fadd9e275f7e46542b",
+            "ok": true,
+            "input": 1990,
+            "common": 1825,
+            "cached": 1825,
+            "prompt_ms": 2932.101
+          },
+          {
+            "slot": 1,
+            "observed_slot": null,
+            "request": "f31bbea1fa413d8869d93b91b89848d6081af2dd061c34ee33cd6450793d3c06",
+            "ok": true,
+            "input": 1990,
+            "common": 1825,
+            "cached": 1825,
+            "prompt_ms": 2919.412
+          },
+          {
+            "slot": 2,
+            "observed_slot": null,
+            "request": "628327a593652b01ad0849548db77ad9ab71d27f9fa3417bb4761d9cf809a581",
+            "ok": true,
+            "input": 1990,
+            "common": 1825,
+            "cached": 1825,
+            "prompt_ms": 2906.394
+          },
+          {
+            "slot": 3,
+            "observed_slot": null,
+            "request": "efec6671808c95b2ec0e92ec0a3fbe7fcd68aea013ec5b33ca71be4936d0e97d",
+            "ok": true,
+            "input": 1990,
+            "common": 1825,
+            "cached": 1825,
+            "prompt_ms": 3065.829
+          }
+        ]
+      },
+      {
+        "turn": 6,
+        "rows": [
+          {
+            "slot": 0,
+            "observed_slot": null,
+            "request": "cb8a235f1c3cb99a8445bb99c7579c0c3409448eada0379fb04bb6cd4af09b85",
+            "ok": true,
+            "input": 2152,
+            "common": 1987,
+            "cached": 1987,
+            "prompt_ms": 2910.612
+          },
+          {
+            "slot": 1,
+            "observed_slot": null,
+            "request": "30ceeb87cb243a4905ea3544c701c86f265e5c30acbb4e20fb1574bd5d5fef67",
+            "ok": true,
+            "input": 2152,
+            "common": 1987,
+            "cached": 1987,
+            "prompt_ms": 2895.127
+          },
+          {
+            "slot": 2,
+            "observed_slot": null,
+            "request": "456a6e77ccfb48acd1a5ee46c79fcab3d1d1b02b110b2dc51e755bed6b074cd5",
+            "ok": true,
+            "input": 2152,
+            "common": 1987,
+            "cached": 1987,
+            "prompt_ms": 2881.131
+          },
+          {
+            "slot": 3,
+            "observed_slot": null,
+            "request": "b140b5cace8f06b523ea57fa6db0cffcf41df5fb23c40095aeb6590a40428689",
+            "ok": true,
+            "input": 2152,
+            "common": 1987,
+            "cached": 1987,
+            "prompt_ms": 3040.616
+          }
+        ]
+      },
+      {
+        "turn": 7,
+        "rows": [
+          {
+            "slot": 0,
+            "observed_slot": null,
+            "request": "753a3dd377beaf2589e4514386d61829113218b24387d2ad4c36bcb343d3cd47",
+            "ok": true,
+            "input": 2314,
+            "common": 2149,
+            "cached": 2148,
+            "prompt_ms": 1854.137
+          },
+          {
+            "slot": 1,
+            "observed_slot": null,
+            "request": "da5e3a7783b2801e5fd5a3194b57eab86b306db9e0f4424eb449590a9b9a8369",
+            "ok": true,
+            "input": 2314,
+            "common": 2149,
+            "cached": 2148,
+            "prompt_ms": 1832.971
+          },
+          {
+            "slot": 2,
+            "observed_slot": null,
+            "request": "0035ef36cb127b701c081ad82dd48f37f04dfebd4bb3504a50c96203c82601f5",
+            "ok": true,
+            "input": 2314,
+            "common": 2149,
+            "cached": 2148,
+            "prompt_ms": 1812.393
+          },
+          {
+            "slot": 3,
+            "observed_slot": null,
+            "request": "a4c1121ca190d6a0d4bd773aa26e8d7bb7274fa61763256e7e0f94c1434e0d4c",
+            "ok": true,
+            "input": 2314,
+            "common": 2149,
+            "cached": 2148,
+            "prompt_ms": 1958.687
+          }
+        ]
+      },
+      {
+        "turn": 8,
+        "rows": [
+          {
+            "slot": 0,
+            "observed_slot": null,
+            "request": "7cfc69d99884d647e8bea60a7276ea1eb51e0d501d3c56f50a4fa5ddd756408d",
+            "ok": true,
+            "input": 2476,
+            "common": 2311,
+            "cached": 2310,
+            "prompt_ms": 1860.836
+          },
+          {
+            "slot": 1,
+            "observed_slot": null,
+            "request": "7ea069973efd25ab8fd911ed34c70d27e94437d98c04d481e0cef651502aea7e",
+            "ok": true,
+            "input": 2476,
+            "common": 2311,
+            "cached": 2310,
+            "prompt_ms": 1839.719
+          },
+          {
+            "slot": 2,
+            "observed_slot": null,
+            "request": "7148cb9bbd4176ab8890f3b35a72e6a620ca7a63383daf538e1b20ccc7aa66ce",
+            "ok": true,
+            "input": 2476,
+            "common": 2311,
+            "cached": 2310,
+            "prompt_ms": 1818.046
+          },
+          {
+            "slot": 3,
+            "observed_slot": null,
+            "request": "34dbf436997753ea18af50ae80f75da70e6f7034c05cb76f4beb6ba49b8b9c3e",
+            "ok": true,
+            "input": 2476,
+            "common": 2311,
+            "cached": 2310,
+            "prompt_ms": 1973.931
+          }
+        ]
+      },
+      {
+        "turn": 9,
+        "rows": [
+          {
+            "slot": 0,
+            "observed_slot": null,
+            "request": "8783aad7b1dbd0562abead60e262171bc56f9ae02cab819f0bdfe356b2a62faf",
+            "ok": true,
+            "input": 2638,
+            "common": 2473,
+            "cached": 2472,
+            "prompt_ms": 1861.597
+          },
+          {
+            "slot": 1,
+            "observed_slot": null,
+            "request": "2fa073a03e46cf78d41db5ddb3a7735379010e48b3e2db6a52bc26848ed63ae0",
+            "ok": true,
+            "input": 2638,
+            "common": 2473,
+            "cached": 2472,
+            "prompt_ms": 1840.538
+          },
+          {
+            "slot": 2,
+            "observed_slot": null,
+            "request": "c3baf8200f95a1c931f1401ff3fa73ad1230b1a609e685bf30f8c3da5ee8b0b4",
+            "ok": true,
+            "input": 2638,
+            "common": 2473,
+            "cached": 2472,
+            "prompt_ms": 1818.549
+          },
+          {
+            "slot": 3,
+            "observed_slot": null,
+            "request": "bdde79958c78bd1555260fd8d2eab6d683a53f36df1cbc74e5419daa7e2cd304",
+            "ok": true,
+            "input": 2638,
+            "common": 2473,
+            "cached": 2472,
+            "prompt_ms": 1971.39
+          }
+        ]
+      },
+      {
+        "turn": 10,
+        "rows": [
+          {
+            "slot": 0,
+            "observed_slot": null,
+            "request": "dae3dabb06a0d91e8aeebf369c535c306f9a06e3ba986ce8124eece96c7a5e97",
+            "ok": true,
+            "input": 1188,
+            "common": 1173,
+            "cached": 1170,
+            "prompt_ms": 703.199
+          },
+          {
+            "slot": 1,
+            "observed_slot": null,
+            "request": "edd9afd65f840a500557f3cff843cfab5ff98746986910c1cf3509f1f68c7a21",
+            "ok": true,
+            "input": 1188,
+            "common": 1173,
+            "cached": 1170,
+            "prompt_ms": 683.779
+          },
+          {
+            "slot": 2,
+            "observed_slot": null,
+            "request": "d3128f9c3872038c23fb426be258b407a48357fe0c8a0c521ef6c4bacac1fb5a",
+            "ok": true,
+            "input": 1188,
+            "common": 1173,
+            "cached": 1170,
+            "prompt_ms": 666.55
+          },
+          {
+            "slot": 3,
+            "observed_slot": null,
+            "request": "46fc5d95fb23bb4d652290750a8688f95259e614ff136aaee5a169508d7043f5",
+            "ok": true,
+            "input": 1188,
+            "common": 1173,
+            "cached": 1170,
+            "prompt_ms": 649.313
+          }
+        ]
+      },
+      {
+        "turn": 11,
+        "rows": [
+          {
+            "slot": 0,
+            "observed_slot": null,
+            "request": "c4ddbffb63ae83fe0775a5041c2713dcf9e6b1fdaa04be31a1951eb4c459494d",
+            "ok": true,
+            "input": 1188,
+            "common": 41,
+            "cached": 0,
+            "prompt_ms": 3956.249
+          },
+          {
+            "slot": 1,
+            "observed_slot": null,
+            "request": "f4eddb7cb8fb9b4aec71a8106ada5e477fdffe8ca582ac7041c49dd4a8148abb",
+            "ok": true,
+            "input": 1188,
+            "common": 41,
+            "cached": 41,
+            "prompt_ms": 4716.291
+          },
+          {
+            "slot": 2,
+            "observed_slot": null,
+            "request": "c275bc9c6466565a67f4e9d91d6aaf20c62a2de10c72939e1a3d7aca8b831cd2",
+            "ok": true,
+            "input": 1188,
+            "common": 41,
+            "cached": 0,
+            "prompt_ms": 4603.829
+          },
+          {
+            "slot": 3,
+            "observed_slot": null,
+            "request": "11e075e74988f325f774e49f325413f65cfffdc2a269cc33629392f5aef429c7",
+            "ok": true,
+            "input": 1188,
+            "common": 41,
+            "cached": 0,
+            "prompt_ms": 4209.954
+          }
+        ]
+      }
+    ],
+    "ok": true
+  }
+}
