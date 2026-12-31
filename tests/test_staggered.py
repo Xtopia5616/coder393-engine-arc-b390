@@ -48,6 +48,17 @@ class StaggeredTests(unittest.TestCase):
         args.context=8192
         with self.assertRaisesRegex(ValueError,"Stagger"):
             bench.params(args,8765)
+
+    def test_wide_batch_experiment_does_not_alter_the_default_profile(self):
+        for size in [768,1024,None,512,256]:
+            flags=[] if size is None else ["--batch-size",str(size)]
+            args=bench.parser().parse_args(["--slots","4","--out","unused",*flags])
+            cmd,env=bench.params(args,8765)
+            for flag in ("-b","-ub"):
+                self.assertEqual(cmd[cmd.index(flag)+1],str(size or 512))
+            self.assertEqual(env["CODER_V39_UB512"],"2" if (size or 512)>512 else "1")
+
+    def test_single_slot_has_no_stream_to_overlap(self):
         args=bench.parser().parse_args(["--slots","1","--out","unused","--stagger-test"])
         with self.assertRaisesRegex(ValueError,"Stagger"):
             bench.params(args,8765)
@@ -64,6 +75,7 @@ class StaggeredTests(unittest.TestCase):
         result=summarize_staggered(data,2)
         self.assertEqual([x["max_gap_ms"] for x in result.values()],[510,510])
         self.assertEqual(result["prefix0"]["overlapping"],3)
+        self.assertEqual([result["prefix0"][q] for q in ("correct","checked","ungraded")],[3,3,3])
         lead["overlap"]=False
         with self.assertRaisesRegex(ValueError,"verdict"):
             summarize_staggered(data,2)

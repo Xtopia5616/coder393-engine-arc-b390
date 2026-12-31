@@ -233,6 +233,11 @@ def params(args, port):
     if args.batch_size:
         for flag in ("-b", "-ub"):
             cmd[cmd.index(flag)+1] = str(args.batch_size)
+        # Use the existing extended Vulkan path for these experiments only.
+        # With the production ceiling of 512, larger matrices take a fallback
+        # path and the result no longer measures the same implementation.
+        if args.batch_size > 512:
+            env["CODER_V39_UB512"] = "2"
     if args.stagger_test:
         check(args.slots in (2,4) and args.context//args.slots>=4096, "Stagger test requires multiple 4K or larger slots")
     if args.checkpoints is not None:
@@ -304,6 +309,7 @@ def execute(args):
                 files=binary_id(Path(cmd[0])), batches=[])
     if args.batch_size or args.stagger_test:
         info["batch_size"] = int(cmd[cmd.index("-b")+1])
+        info["ub512_mode"] = int(env["CODER_V39_UB512"])
     def save():
         tmp = path.with_suffix(".tmp")
         tmp.write_text(json.dumps(info, indent=2)+"\n", encoding="utf8")
@@ -365,7 +371,7 @@ def parser():
     p.add_argument("--out", required=True, type=Path)
     p.add_argument("--slots", type=int, choices=(1, 2, 4), default=1)
     p.add_argument("--cap", type=int, choices=range(1, 16), help="override concurrent policy for research")
-    p.add_argument("--batch-size", type=int, choices=(128,256,512), help="override batch and microbatch together for comparison")
+    p.add_argument("--batch-size", type=int, choices=(128,256,512,768,1024), help="override batch and microbatch together for comparison")
     p.add_argument("--stagger-test", action="store_true", help="insert a cold request during ongoing decoding; uses --runs")
     p.add_argument("--couple-copy", action="store_true", help="keep the shared draft cap for eligible local matches")
     p.add_argument("--checkpoints", type=int, choices=range(0, 13), help="override the per-context checkpoint limit")

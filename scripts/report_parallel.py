@@ -40,7 +40,9 @@ def summarize_staggered(data, slots):
         require(all(s==requests[0] for s in requests), "Changed staggered input")
         overlaps = [b for b in batches if all(r["overlap"] for r in b["rows"][:-1])]
         first = [b["rows"][-1]["first_ms"] for b in batches]
+        grades = [r["ok"] for b in batches for r in b["rows"]]
         output[name] = dict(runs=len(batches),overlapping=len(overlaps),passed=sum(b["ok"] for b in batches),
+            correct=grades.count(True),checked=len(grades)-grades.count(None),ungraded=grades.count(None),
             max_gap_ms=median(max(r["max_gap_ms"] for r in b["rows"][:-1]) for b in overlaps)
                 if len(overlaps)==len(batches) else None,
             follower_first_ms=median(first) if None not in first else None,
@@ -86,9 +88,13 @@ def compare(runs):
         result = dict(slots=run["slots"], runtime=run.get("runtime"), ctx=run["ctx"], checks=checks,
                       ready_s=run.get("ready_s"), min_free_mib=run.get("min_free_mib"),
                       repeats=len(measured), warmup_failed=warm_failures, groups={})
-        if "staggered" in run:
+        if "batch_size" in run:
             result["batch_size"] = run["batch_size"]
+            result["ub512_mode"] = run.get("ub512_mode")
+        if "staggered" in run:
+            require(run.get("batch_size") in (128,256,512,768,1024), "Missing or unsupported staggered batch size")
             result["staggered"] = summarize_staggered(run["staggered"],run["slots"])
+            require(all(r["runs"]==len(measured) for r in result["staggered"].values()), "Staggered count differs")
         for name, batches in groups.items():
             require(len(batches) == len(measured), f"Missing {name} measurements")
             requests = [(r["name"], r["request"]) for r in batches[0]["rows"]]
@@ -146,6 +152,7 @@ def render(report):
             def ms(key):
                 return "-" if row[key] is None else str(round(row[key]))
             print(f'  + batch {run["batch_size"]}, {name}: {row["passed"]}/{row["runs"]} bursts passed, '
+                  f'{row["correct"]}/{row["checked"]} requests correct, {row["ungraded"]} ungraded, '
                   f'{row["overlapping"]} overlapped, median worst gap {ms("max_gap_ms")} ms, '
                   f'follower first {ms("follower_first_ms")} ms, finish {ms("wall_ms")} ms')
 
