@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import signal
 import socket
 import subprocess
@@ -57,6 +58,40 @@ def binary_id(exe):
 def check(flag, message):
     if not flag:
         raise ValueError(message)
+
+
+def parallel_dispatch(log):
+    """Read engine markers only. The resulting benchmark file contains no prompt text."""
+    packed = False
+    batches = tokens = mixed = 0
+    by_slot = {}
+    cache = None
+    with log.open("r", encoding="utf8", errors="replace") as trace:
+        for line in trace:
+            if "B390 compact prefill N_q=" in line:
+                packed = True
+            elif "B390 mixed prompt prefix=" in line:
+                # Graph reuse can serve more than one batch per construction.
+                mixed += 1
+            elif "cache state:" in line:
+                m = re.search(r"cache state: (\d+) prompts, (\d+(?:\.\d+)?) MiB \(limits: (\d+(?:\.\d+)?) MiB", line)
+                if m and (cache is None or float(m[2]) > cache["peak_mib"]):
+                    # Sample the saved entries, not all system or GPU memory.
+                    cache = dict(prompts_at_peak=int(m[1]), peak_mib=float(m[2]), limit_mib=float(m[3]))
+            elif "draft-tail skipped=" in line:
+                match = re.search(r"draft-tail skipped=(\d+) remaining=", line)
+                if match:
+                    batches += 1
+                    n = int(match[1])
+                    tokens += n
+                    slot = re.search(r"\bslot=(\d+)\b", line)
+                    if slot:
+                        by_slot[slot[1]] = by_slot.get(slot[1], 0) + n
+    result = dict(compact_prefill=packed, mixed_graphs=mixed, deferred_batches=batches, deferred_tokens=tokens,
+                  deferred_by_slot=by_slot)
+    if cache is not None:
+        result["prompt_cache"] = cache
+    return result
 
 
 @contextmanager
@@ -130,6 +165,8 @@ def service(cmd, env, log, info):
             if errors:
                 raise errors[0]
     check(proc.returncode == 0, "Nonzero server exit")
+    if info.get("slots", 1) > 1 and info.get("profile") == "b390":
+        info["dispatch"] = parallel_dispatch(log)
 
 
 def payload_for(case):

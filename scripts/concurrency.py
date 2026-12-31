@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from http.client import HTTPConnection
 import json
 from pathlib import Path
+import re
 import socket
 import statistics
 import sys
@@ -17,7 +18,7 @@ sys.path.insert(0, str(ROOT))
 from launcher import run
 from scripts.compare import binary_id, check, check_idle, clock, digest, measure, payload_for, service
 from scripts.workloads import tasks, correct
-from scripts.probe_slots import probe, prefix_probe, growth_probe, fold_probe
+from scripts.probe_slots import probe, prefix_probe, growth_probe, fold_probe, post, together, validate
 from scripts.peer_isolation import probe as probe_peers
 from scripts.staggered import probe as probe_staggered
 from scripts.first_scores import probe as probe_first
@@ -64,6 +65,8 @@ GROUPS = {
     "chat-work4": ("chat-work-invoice", "chat-work-lock", "chat-work-market", "chat-work-audio_upload"),
     "chat-cold2": ("chat-cold-invoice", "chat-cold-lock"),
     "chat-cold4": tuple("chat-cold-" + name for name in PROJECTS),
+    "chat-cache2": ("chat-cache-invoice", "chat-cache-lock"),
+    "chat-cache4": tuple("chat-cache-" + name for name in PROJECTS),
     "mixed": ("index", "english", "new_python", "daily"),
     "blend2": ("invoice", "daily"),
     "blend4": ("invoice", "daily", "lock", "new_python"),
@@ -79,6 +82,12 @@ GROUPS = {
     "prefix4": ("prefix0", "prefix1", "prefix2", "prefix3"),
     "identical": ("prefix2", "prefix2"),
 }
+# A one-slot server can queue a two-client burst. To measure the cost of
+# reserving an idle slot, keep just the first client and its original scorer.
+for group in ("short", "code", "edit", "chat", "long", "chat-cold2"):
+    GROUPS["solo-" + group.removesuffix("2")] = GROUPS[group][:1]
+
+CHAT_EDITS = ("chat-work-", "chat-cold-", "chat-cache-")
 CHAT = {
     "east": ("东区的验收码是43927，西区的验收码是62803。只写东区的五位验收码。", "43927"),
     "west": ("东区的验收码是43927，西区的验收码是62803。只写西区的五位验收码。", "62803"),
@@ -93,12 +102,15 @@ for name in PROJECTS:
         for syntax in ("python", "cpp"):
             question = question.removesuffix(chr(96)*3 + syntax + "\n")
         CHAT[f"chat-{variant}-{name}"] = (question, CASES[name][3])
+    # Send the very same 512-line history with reuse enabled. A new server
+    # lets us distinguish first contact from a subsequent full prompt hit.
+    CHAT[f"chat-cache-{name}"] = CHAT[f"chat-cold-{name}"]
 
 
 def conversation(name):
     """Two follow-ups contain a different previous question with its known answer."""
     text = CHAT[name][0]
-    if name.startswith(("chat-work-","chat-cold-")):
+    if name.startswith(CHAT_EDITS):
         return [dict(role="system", content="The earlier test log is background data. Complete the current task. "
                      "Return only the edited code or text, without Markdown fences or commentary."),
                 dict(role="user", content=text)]
@@ -109,10 +121,21 @@ def conversation(name):
     return [dict(role="user", content=text)]
 
 
+def peer_inputs(base, project):
+    """Use the server's actual prompt template for a 512-line chat edit."""
+    if project is None:
+        return {name: CASES[name][2] for name in ("audio_upload", "invoice")}
+    name = "chat-cold-" + project
+    payload = dict(messages=conversation(name), reasoning_effort="low")
+    rendered = post(base, "/apply-template", payload)["prompt"]
+    check(isinstance(rendered, str) and rendered, "Missing chat template output")
+    return {name: rendered}
+
+
 def chat(client, base, name, *, capture=None):
     _, expected = CHAT[name]
     cold = name.startswith("chat-cold-")
-    work = cold or name.startswith("chat-work-")
+    work = name.startswith(CHAT_EDITS)
     limit = 1536 if work else 512 if name.startswith("chat-key") else 256
     body = json.dumps(dict(messages=conversation(name), seed=42, cache_prompt=not cold,
                            temperature=0, reasoning_effort="low", max_tokens=limit, stream=True,
@@ -201,11 +224,10 @@ def hot_cache(base):
     return dict(batches=batches, misses=misses, ok=not misses and not any(b["failed"] for b in batches))
 
 
-def cancellation(base, log):
-    """Disconnect a donor while its peer waits, then reuse both slots."""
+def disconnect_after(base, log, payload, wait):
+    """Close a real client socket only after the server reached the requested state."""
     url = urlsplit(base)
     sender = HTTPConnection(url.hostname, url.port, timeout=90)
-    client = build_opener(ProxyHandler({}))
     offset = log.stat().st_size
 
     def trace():
@@ -221,19 +243,32 @@ def cancellation(base, log):
             time.sleep(.05)
         return False
 
+    try:
+        sender.request("POST", "/completion", payload, {"Content-Type":"application/json"})
+        wait(observed)
+    finally:
+        if sender.sock:
+            try:
+                sender.sock.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+        sender.close()
+    return observed, trace
+
+
+def cancellation(base, log):
+    """Disconnect a donor while its peer waits, then reuse both slots."""
+    client = build_opener(ProxyHandler({}))
     with ThreadPoolExecutor(max_workers=1) as pool:
-        try:
-            sender.request("POST", "/completion", payload_for(CASES["key0"]), {"Content-Type":"application/json"})
+        peer = None
+
+        def interrupt(observed):
+            nonlocal peer
             check(observed("new prompt", 15), "Donor never started")
             peer = pool.submit(measure, client, base, CASES["key1"], allow_empty=True)
             check(observed("waiting for slot", 15), "No request waited for the donor")
-        finally:
-            if sender.sock:
-                try:
-                    sender.sock.shutdown(socket.SHUT_RDWR)
-                except OSError:
-                    pass
-            sender.close()
+
+        _, trace = disconnect_after(base, log, payload_for(CASES["key0"]), interrupt)
         answer = peer.result(timeout=180)
     check(answer["ok"], "Peer failed after the other socket closed")
     follow = burst(base, "isolate", -1)
@@ -241,16 +276,50 @@ def cancellation(base, log):
     return {"peer": answer, "reused": follow, "donor_ended_early": "nothing to copy" in trace()}
 
 
+def cold_cancellation(base, log):
+    """A partial draft must not be served as a reusable prefix after cancellation."""
+    ids = [1311, 1397, 1453, 1789] * 1920
+    payload = dict(id_slot=0, prompt=ids, cache_prompt=False, n_predict=8, stream=True)
+
+    def interrupt(observed):
+        check(observed("draft-tail skipped=", 30), "Cold prefill optimization never ran")
+
+    observed, trace = disconnect_after(base, log, json.dumps(payload).encode(), interrupt)
+    check(observed("stop processing:", 30), "Cancelled slot did not stop")
+    stopped = re.search(r"release: id\s+0\s+\|.*?stop processing: n_tokens = (\d+)", trace())
+    check(stopped and 0 < int(stopped[1]) < len(ids) - 2048, "Missed the partially filled draft window")
+    queries = [dict(id_slot=i, prompt=prompt, cache_prompt=True, n_predict=8, temperature=0,
+                    ignore_eos=True) for i, prompt in enumerate((ids[:1536], [2351, 3112] * 80))]
+    reused = validate(queries, together(base, queries))
+    check(reused[0]["cached"] == 0 and reused[0]["prompt"] == 1536, "Cancelled draft prefix was reused")
+    for q in queries:
+        q["prompt"].append(107)
+    follow = validate(queries, together(base, queries))
+    ok = all(r["n"] == 8 for r in reused + follow) and all(r["cached"] >= len(q["prompt"])-4
+                                                           for q,r in zip(queries, follow))
+    return dict(ok=ok, input=len(ids), stopped=int(stopped[1]), reused=reused, follow=follow)
+
+
 def params(args, port):
     cmd, env = run.command(port=port, context=args.context, server=args.server, spellbreak=not args.original,
                            slots=args.slots)
-    for option in ("dense", "share", "unified"):
+    for option in ("share", "unified"):
         if getattr(args, option) is None:
             setattr(args, option, args.slots > 1 and not args.fixed)
+    compact = ("CODER_B390_PREFILL_ROWS" in env and args.unified and
+               not args.fixed and not args.reference_attention and args.dense is None)
+    if not compact:
+        env.pop("CODER_B390_PREFILL_ROWS", None)
+    if args.dense is None:
+        args.dense = args.slots > 1 and not args.fixed and not compact
+    if not args.share or args.no_cold_tail:
+        env.pop("CODER_B390_COLD_TAIL", None)
     if args.share and (args.slots == 1 or not args.unified or args.fixed):
         raise ValueError("Prefix sharing requires multiple adaptive slots and unified KV")
     if args.cancel_test and not args.share:
         raise ValueError("--cancel-test requires prefix sharing")
+    if args.cancel_cold_test and ("CODER_B390_COLD_TAIL" not in env or args.context//args.slots < 8192):
+        raise ValueError("--cancel-cold-test requires cold-tail support and 8192 tokens per slot")
     if args.prefix_test and (not args.share or args.context//args.slots < 2048):
         raise ValueError("--prefix-test requires sharing and 2048 tokens per slot")
     if args.fixed:
@@ -315,13 +384,14 @@ def execute(args):
         check(not args.first_scores.endswith("long") or args.context//args.slots >= 10000, "Long input needs 10K per slot")
     check(not args.boundary or args.context//args.slots <= 8192, "Use --context 8192 for the boundary probe")
     check(not args.hot_test or args.context//args.slots >= 4096, "Hot cache test needs 4096 tokens per slot")
-    check(not (args.peer_test or args.peer_decode) or args.slots in (2, 4), "Peer tests require 2 or 4 slots")
+    peers_enabled = args.peer_test or args.peer_decode or args.peer_history is not None
+    check(not peers_enabled or args.slots in (2, 4), "Peer tests require 2 or 4 slots")
     check(not args.growth_test or args.context//args.slots >= 4096, "Growing histories need 4096 tokens per slot")
     check(not args.fold_test or (args.slots in (2,4) and args.context//args.slots >= 4096),
           "Fold probe needs multiple slots with 4096 tokens per slot")
     check(len(set(args.groups)) == len(args.groups), "Duplicate groups")
-    if any(g.startswith("chat-cold") for g in args.groups):
-        check(args.context//args.slots > 8192, "Long cold chats need more than 8K per slot")
+    if args.peer_history or any(name.startswith(("chat-cold-", "chat-cache-")) for g in args.groups for name in GROUPS[g]):
+        check(args.context//args.slots > 8192, "Long chat edits need more than 8K per slot")
     args.out.mkdir(exist_ok=True, parents=True)
     path = args.out / "run.json"
     check(not path.exists(), "Choose a fresh --out folder")
@@ -341,6 +411,7 @@ def execute(args):
                 couple_copy=args.couple_copy,
                 evict_system=args.evict_system,
                 qmax=args.qmax, reference_attention=args.reference_attention, dense=args.dense, share=args.share,
+                compact_prefill="CODER_B390_PREFILL_ROWS" in env, cold_tail="CODER_B390_COLD_TAIL" in env,
                 target="original" if args.original else "spellbreak", complete=False,
                 files=binary_id(Path(cmd[0])), batches=[])
     if args.batch_size or args.stagger_test:
@@ -381,6 +452,10 @@ def execute(args):
                 save()
                 print("cancellation", "early exit", info["cancellation"]["donor_ended_early"], flush=True)
                 check(info["cancellation"]["donor_ended_early"], "Donor completed before disconnection")
+            if args.cancel_cold_test:
+                info["cold_cancellation"] = cold_cancellation(base, args.out / "server.log")
+                save()
+                print("cold cancellation", info["cold_cancellation"]["ok"], flush=True)
             for i in range(args.warmup + args.runs):
                 for group in args.groups:
                     row = burst(base, group, i-args.warmup, args.show_failures)
@@ -394,8 +469,8 @@ def execute(args):
             if args.hot_test:
                 info["hot_cache"] = hot_cache(base)
                 print("hot cache", info["hot_cache"]["ok"], "misses", info["hot_cache"]["misses"], flush=True)
-            if args.peer_test or args.peer_decode:
-                cases = {name: CASES[name][2] for name in ("audio_upload", "invoice")}
+            if peers_enabled:
+                cases = peer_inputs(base, args.peer_history)
                 peers = probe_peers(base, args.slots, cases, length=args.peer_length, decode=args.peer_decode)
                 info["peers"] = peers
                 print("masked peers", peers["ok"], "missing", peers["missing"], "spread",
@@ -403,7 +478,8 @@ def execute(args):
         info["complete"] = True
     finally:
         save()
-    return int(any(not info.get(key,{}).get("ok",True) for key in ("probe", "hot_cache", "peers", "prefix_probe", "growth", "fold_probe", "staggered")) or
+    return int(any(not info.get(key,{}).get("ok",True) for key in ("probe", "hot_cache", "peers", "prefix_probe",
+                                                                  "growth", "fold_probe", "staggered", "cold_cancellation")) or
                any(batch["failed"] for batch in info["batches"] if batch["repeat"] >= 0))
 
 
@@ -426,12 +502,15 @@ def parser():
     p.add_argument("--gpu-memory", action="store_true",
                    help="sample Windows GPU Process Memory for the server at one-second intervals (requires pwsh)")
     p.add_argument("--qmax", type=int, choices=(8,16,24,32))
-    p.add_argument("--dense", action=argparse.BooleanOptionalAction, help="disable row-indexed flash attention")
+    p.add_argument("--dense", action=argparse.BooleanOptionalAction,
+                   help="force dense masks or (--no-dense) upstream row indexing instead of the runtime default")
+    p.add_argument("--no-cold-tail", action="store_true", help="retain all draft writes on uncached text")
     p.add_argument("--share", action=argparse.BooleanOptionalAction, help="enable exact common-prefix sharing")
     p.add_argument("--show-failures", action="store_true", help="show incorrect fixture completions locally")
     p.add_argument("--first-scores", choices=("long","edit","line-long","line-edit"),
                    help="inspect greedy first-token margins before graded tests. line-* excludes the EOM control")
     p.add_argument("--cancel-test", action="store_true", help="close a donor socket while a peer is waiting")
+    p.add_argument("--cancel-cold-test", action="store_true", help="disconnect during a deferred draft update")
     p.add_argument("--prefix-test", action="store_true", help="probe exact-prefix continuations in both orders")
     p.add_argument("--growth-test", action="store_true", help="grow independent pinned histories across 2048 tokens")
     p.add_argument("--fold-test", action="store_true", help="replace long histories while retaining the chat system prompt")
@@ -440,7 +519,8 @@ def parser():
     p.add_argument("--hot-test", action="store_true", help="check order-sensitive reuse under mixed prefix lengths")
     p.add_argument("--peer-test", action="store_true", help="compare scores when changing only masked peers")
     p.add_argument("--peer-decode", action="store_true", help="test both prefill and one incremental decode")
-    p.add_argument("--peer-length", type=int, choices=(67, 137, 513, 1023), help="peer length for --peer-test")
+    p.add_argument("--peer-history", choices=tuple(PROJECTS), help="test a 512-line chat edit against changing peers")
+    p.add_argument("--peer-length", type=int, choices=(7, 67, 137, 513, 1023), help="peer length for --peer-test")
     p.add_argument("--boundary", action="store_true", help="also test a full slot and rejection of oversized prompts")
     p.add_argument("--reference-attention", action="store_true", help="use the upstream flash attention path")
     p.add_argument("--unified", action=argparse.BooleanOptionalAction)

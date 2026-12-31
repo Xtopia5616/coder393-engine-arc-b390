@@ -88,6 +88,15 @@ cmake --build build/tests --config Release --parallel 2
 ctest --test-dir build/tests -C Release --output-on-failure --no-tests=error
 ```
 
+在 Arc B390 上完成一次[完整构建](../engine/README.md)后，还可以直接验证并发预填充使用的 Vulkan 程序。下列命令采用默认构建目录。测试从构建产物 `v46_spv.h` 读取 SPIR-V，给两个 KV 头输入逆序散布的模拟缓存行，逐项核对 40 个缩放值和 262144 个字节。测试覆盖正负 Q4_0 缩放值、仅剩一个有效词元的分块、完全遮蔽的分块和无效索引，不需要模型文件。
+
+```powershell
+$spv = (Resolve-Path build/cmake/ggml/src/ggml-vulkan/b390).Path
+cmake -S tests/native -B build/tests-gpu "-DB390_SPV:PATH=$spv"
+cmake --build build/tests-gpu --config Release --parallel 2
+ctest --test-dir build/tests-gpu -C Release -L vulkan --output-on-failure --no-tests=error
+```
+
 按[快速开始](../README.md#快速开始)启动服务后，在另一窗口执行 `python -X utf8 -B scripts/smoke.py`。若换了端口，另加 `--port 8100`。该脚本检查服务、实际窗口、中文问答与停止原因。它不衡量吞吐量。
 
 ## 选型依据

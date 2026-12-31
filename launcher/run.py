@@ -6,6 +6,7 @@ import ctypes
 from ctypes import wintypes
 import errno
 import json
+import mmap
 import os
 from pathlib import Path
 import signal
@@ -43,6 +44,7 @@ SERVER_GATE = r"Local\Coder393-B390-Server"
 CONTEXTS = (8192, 16384, 32768, 65536, 131072)
 EFFORTS = ("low", "medium", "high", "xhigh")
 SLOTS = (1, 2, 4)
+CACHE_RAM_MIB = (256, 512, 768, 1024)
 PROFILE_PREFIXES = ("CODER_", "GGML_VK_")
 RUNTIME_LIBS = ("llama-server-impl.dll", "llama-common.dll", "llama.dll", "ggml.dll",
                 "ggml-base.dll", "ggml-cpu.dll", "ggml-vulkan.dll", "mtmd.dll")
@@ -58,8 +60,24 @@ def runtime_version(exe) -> str:
     return marker.read_text(encoding="utf-8").strip() if marker.is_file() else version()
 
 
+def _feature(server, name, *libraries):
+    """Keep older side-by-side runtimes on their original attention path."""
+    for filename in libraries:
+        try:
+            with server.with_name(filename).open("rb") as f:
+                if not os.fstat(f.fileno()).st_size:
+                    return False
+                with mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as image:
+                    if image.find(name) < 0:
+                        return False
+        except (OSError, ValueError):
+            return False
+    return True
+
+
 def command(port=PORT, *, context=CONTEXTS[-1], server=None, model=None, draft=DRAFT,
-            disk_cache=None, trace=False, spellbreak=False, reasoning_effort="low", slots=1):
+            disk_cache=None, trace=False, spellbreak=False, reasoning_effort="low", slots=1, dense_kv=False,
+            cache_ram=CACHE_RAM_MIB[-1]):
     """Build an argument vector and child environment without starting a process."""
     if not 1 <= port <= 65535:
         raise ValueError("Port must be between 1 and 65535")
@@ -69,6 +87,8 @@ def command(port=PORT, *, context=CONTEXTS[-1], server=None, model=None, draft=D
         raise ValueError(f"Reasoning effort must be one of {EFFORTS}")
     if type(slots) is not int or slots not in SLOTS:
         raise ValueError(f"Slots must be one of {SLOTS}")
+    if type(cache_ram) is not int or cache_ram not in CACHE_RAM_MIB:
+        raise ValueError(f"Prompt cache budget must be one of {CACHE_RAM_MIB} MiB")
 
     if server is None:
         # A side-by-side installation leaves the pinned single-slot binary intact.
@@ -83,14 +103,19 @@ def command(port=PORT, *, context=CONTEXTS[-1], server=None, model=None, draft=D
         "-lv", "4", "-fa", "on", "-ctk", "q4_0", "-ctv", "q4_0",
         "-ctkd", "q4_0", "-ctvd", "q4_0", "-b", "512", "-ub", "512",
         "--host", HOST, "--port", str(port), "--reasoning-effort", reasoning_effort,
-        "-t", "16", "-tb", "16", "--cache-ram", "1024", "--cache-prompt",
+        "-t", "16", "-tb", "16", "--cache-ram", str(cache_ram), "--cache-prompt",
         "--ctx-checkpoints", "6", "--spec-type", "draft-dflash2", "-md", str(draft),
         "-ngld", "99", "--spec-draft-n-max", "15",
     ]
+    # Only use packed rows when *both* the graph and Vulkan backend support
+    # them. Different attention arithmetic must not share persisted states.
+    compact = slots > 1 and not dense_kv and _feature(
+        server, b"CODER_B390_PREFILL_ROWS", "llama.dll", "ggml-vulkan.dll")
     if slots > 1:
         cmd += ["--kv-unified", "--kv-unified-per-slot", str(context // slots)]
         if disk_cache is not None:
-            disk_cache = Path(disk_cache) / f"slots-{slots}-ctx-{context}"
+            namespace = f"slots-{slots}-ctx-{context}" + ("-rows-v1" if compact else "")
+            disk_cache = Path(disk_cache) / namespace
     if disk_cache is not None:
         cmd += ["--cache-disk", str(Path(disk_cache).expanduser().resolve()),
                 "--cache-disk-max-size", "4096", "--cache-disk-min-tokens", "4096"]
@@ -108,9 +133,12 @@ def command(port=PORT, *, context=CONTEXTS[-1], server=None, model=None, draft=D
     if slots > 1:
         env["CODER_B390_PARALLEL"] = str(slots)
         env["CODER_B390_SHARE"] = "1"
-        # Row-indexed attention bypasses B390 prefill and decode. Multi-slot
-        # kernels use the complete dense mask, including non-contiguous cells.
-        env["LLAMA_KV_ROWS_DISABLE"] = "1"
+        if compact:
+            env["CODER_B390_PREFILL_ROWS"] = "1"
+        else:
+            env["LLAMA_KV_ROWS_DISABLE"] = "1"
+        if compact and _feature(server, b"CODER_B390_COLD_TAIL", "llama-server-impl.dll"):
+            env["CODER_B390_COLD_TAIL"] = "1"
     env["CODER_VK_CACHE_PATH"] = str(server.with_name("vk_pipeline_cache.bin"))
     if spellbreak:
         # The merge retains the original tokenizer and output tensor. Match the
@@ -126,10 +154,10 @@ def command(port=PORT, *, context=CONTEXTS[-1], server=None, model=None, draft=D
 def validate_parallel(cmd):
     if cmd[cmd.index("-np") + 1] == "1":
         return
+    server = Path(cmd[0])
     for name in ("llama-server-impl.dll", "llama-common.dll", "ggml-vulkan.dll"):
-        library = Path(cmd[0]).with_name(name)
-        data = library.read_bytes() if library.is_file() else b""
-        if b"CODER_B390_PARALLEL" not in data or (name == "llama-server-impl.dll" and b"CODER_B390_SHARE" not in data):
+        if not _feature(server, b"CODER_B390_PARALLEL", name) or (
+                name == "llama-server-impl.dll" and not _feature(server, b"CODER_B390_SHARE", name)):
             raise ValueError(f"{name} lacks the B390 multi-slot profile. Build the current engine "
                              "or use --slots 1 with the v1.0.2 runtime.")
 
@@ -268,6 +296,10 @@ def parser():
                     help="total context window in tokens (default 131072)")
     ap.add_argument("--slots", type=int, choices=SLOTS, default=1,
                     help="concurrent requests sharing total context (default 1)")
+    ap.add_argument("--dense-kv", action="store_true",
+                    help="use the previous dense attention and full draft updates with multiple slots")
+    ap.add_argument("--cache-ram", type=int, choices=CACHE_RAM_MIB, default=CACHE_RAM_MIB[-1],
+                    help="RAM prompt cache budget in MiB (default 1024). Smaller caches evict old prompts sooner")
     ap.add_argument("--disk-cache", type=Path, metavar="DIR",
                     help="opt in to persistent prompt caching in a private directory")
     ap.add_argument("--trace", action="store_true", help="log detailed engine events for diagnostics")

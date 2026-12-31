@@ -2,7 +2,7 @@
 
 这是 **Muse Glimmer 1.5 30B Coder393 的配套 Windows 推理引擎**，专为 **Intel Arc B390** 调优了 Vulkan 计算内核和 DFlash2 投机解码。
 
-**当前源码 v1.1.0-rc.4** 支持单进程 1、2、4 槽。默认仍是单槽，两个任务可试 `start-spellbreak.cmd --slots 2`。总窗口 128K 时，每个槽可用 64K。下方 v1.0.2 下载是原单槽正式版。[并发实测与使用](docs/concurrency.md) · [从源码构建](engine/README.md)
+**当前源码 v1.1.0-rc.5** 支持单进程 1、2、4 槽。默认仍是单槽，两个任务可试 `start-spellbreak.cmd --slots 2`。总窗口 128K 时，双槽各有 64K。新版主要加快并发读取长提示，使用 `--dense-kv` 可切回原计算方式。下方 v1.0.2 下载是原单槽正式版。[并发实测与使用](docs/concurrency.md) · [从源码构建](engine/README.md)
 
 **[下载 Windows x64 免编译包](https://github.com/Xtopia5616/coder393-engine-arc-b390/releases/download/v1.0.2/coder393-on-intel-arc-b390-v1.0.2-windows-x64.zip)** · [快速开始](#快速开始) · [历代优化](#历代优化) · [实测与复现](docs/benchmark.md) · [贡献与成效](docs/credits.md) · [文档索引](docs/README.md) · [English](docs/english.md)
 

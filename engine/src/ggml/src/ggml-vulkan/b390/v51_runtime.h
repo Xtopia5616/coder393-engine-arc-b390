@@ -22,6 +22,7 @@
 #include "v49_spv.h"
 #include "v50_spv.h"
 #include "v51_p1.h"
+#include "ggml-b390-prefill.h"
 #include <mutex>
 #include <unordered_map>
 #include <unordered_set>
@@ -117,6 +118,7 @@ struct pipes_t {
     vk_pipeline v46_q2k_gu_swiglu_n7_w16_r2_bsy, v46_q2k_n7_w32_r4_bsy, v46_q2k_n7_w64_r4_bsy, v46_q8_kv_n7_w32_r2_u32, v46_q4k_sig_n7_w64_r2, v46_q5k_sig_n7_w64_r2;
     vk_pipeline v46_rms_add_rms_n7_q8, v46_rms_add_rms_n7_q8ds;
     vk_pipeline v46_fa_i8_1s_bc128_w512_p8, v46_fa_i8_1s_bc128_w512_p8_fwht64_pk, v46_fa_i8_1s_bc128_w256_p8_fwht64_pk, v46_kv_i8_1s_bc128_masked;
+    vk_pipeline b390_kv_i8_rows;
     // V4.7
     vk_pipeline v47_fa_dec_vmag_t128, v47_fa_dec_vmag_skip16_t128, v47_fa_dec_df2_vmag_wg64, v47_fa_dec_combine2_fwht64;
     vk_pipeline v47_mul_q8ds, v47_fwht64_set_rows_q4, v47_fwht128_set_rows_q4;
@@ -379,6 +381,9 @@ static pipes_t & get_pipes(vk_device &dev) {
     }
     if (f_v46_kv_mask() > 0) {
         up->v46_kv_i8_1s_bc128_masked = mk_pc(dev, "v46_kv_i8_1s_bc128_masked", spv_v46_kv_i8_1s_bc128_masked, sizeof(spv_v46_kv_i8_1s_bc128_masked), 6, sizeof(fa_pc_t));
+        if (env_i("CODER_B390_PREFILL_ROWS", 0) == 1) {
+            up->b390_kv_i8_rows = mk_pc(dev, "b390_kv_i8_rows", spv_b390_kv_i8_rows, sizeof(spv_b390_kv_i8_rows), 7, sizeof(fa_pc_t));
+        }
     }
     if (f_v47_fa_dec() > 0) {
         up->v47_fa_dec_vmag_t128        = mk_pc(dev, "v47_fa_dec_vmag_t128",        spv_v47_fa_dec_vmag_t128,        sizeof(spv_v47_fa_dec_vmag_t128),        6, sizeof(fa_pc_t));
@@ -1137,16 +1142,24 @@ static bool try_fa_i8_impl(ggml_backend_vk_context *ctx, vk_context &subctx,
                            bool fuse_fwht64 = false, const std::vector<const ggml_tensor *> *extra_skip = nullptr) {
     const int mode = f_v40_fa_i8();
     const int v43_fa = f_v43_fa_mode();
-    // The int8 prefill packer selects K/V scales across a tile of keys *before*
-    // applying visibility. In a mixed batch a masked neighbour would change
-    // the scale of a visible row. Keep the per-row Q4_0 cache for multi-slot
-    // prefill. The split decode kernels above read the original row scales.
-    if (b390_disjoint_mask()) return false;
-    if ((mode <= 0 && v43_fa <= 0) || sinks != nullptr || dst->src[5] != nullptr) return false;
+    // Mixed batches must keep the original Q4_0 scales. Only quantize a
+    // compact, sorted list that the graph proved belongs to one sequence.
+    const ggml_tensor * rows = dst->src[5];
+    if (b390_disjoint_mask()) {
+        if (!rows || dst->op_params[b390_prefill::param] != b390_prefill::single_owner ||
+            v43_fa != 16 || f_v46_kv_mask() <= 0 || f_v47_fa_pf() <= 0 || f_v44_fa_skip() != 0 || !mask ||
+            rows->type != GGML_TYPE_I32 || !ggml_is_contiguous(rows) || ggml_nrows(rows) != 1 ||
+            rows->ne[0] <= 0 || rows->ne[0] > k->ne[1] || k->ne[1] != v->ne[1] ||
+            rows->ne[0] != mask->ne[0] || q->ne[1] != mask->ne[1] ||
+            q->ne[1] < 257 || q->ne[1] > 512 || (ggml_vk_tensor_buffer_offset(ctx, rows) & 3u)) return false;
+    } else if (rows) {
+        return false;
+    }
+    if ((mode <= 0 && v43_fa <= 0) || sinks != nullptr) return false;
     if (k->type != GGML_TYPE_Q4_0 || v->type != GGML_TYPE_Q4_0 || q->type != GGML_TYPE_F32 || dst->type != GGML_TYPE_F32) return false;
     if (mask != nullptr && (mask->type != GGML_TYPE_F16 || mask->ne[2] != 1 || mask->ne[3] != 1)) return false;
     if (q->ne[0] != 128 || k->ne[0] != 128 || v->ne[0] != 128 || q->ne[2] != 32 || k->ne[2] != 2 || v->ne[2] != 2 || q->ne[3] != 1 || k->ne[3] != 1 || v->ne[3] != 1) return false;
-    const uint32_t N_q = (uint32_t)q->ne[1], KV = (uint32_t)k->ne[1];
+    const uint32_t N_q = (uint32_t)q->ne[1], KV = (uint32_t)(rows ? rows->ne[0] : k->ne[1]);
     if (N_q < 64u || KV == 0u || (mask && (mask->ne[0] < KV || mask->ne[1] < N_q))) return false;
     if (ggml_get_op_params_f32(dst, 1) != 0.0f || ggml_get_op_params_f32(dst, 2) != 0.0f) return false;
     if (q->nb[0] != 4 || (mask && mask->nb[0] != 2) || k->nb[0] != 18 || v->nb[0] != 18) return false;
@@ -1173,6 +1186,8 @@ static bool try_fa_i8_impl(ggml_backend_vk_context *ctx, vk_context &subctx,
     const size_t v_bytes = k_bytes;
     const size_t sc_bytes = size_t(H_kv) * n_tiles * 8u * 4u;
     pipes_t &ps = get_pipes(ctx->device);
+    if (rows && (!ps.b390_kv_i8_rows || !ps.v47_fa_i8_1s_bc128_w512_ch32 ||
+        !ps.v47_fa_i8_1s_bc128_w512_ch32_fwht64_pk || !ps.v47_fa_i8_1s_bc128_w256_ch32_fwht64_pk)) return false;
     state_t &st = get_state(ctx);
     ensure_buf(ctx->device, st, st.fa_k,  st.fa_k_sz,  k_bytes,  4u << 20);
     if (exk) ensure_buf(ctx->device, st, st.fa_dk, st.fa_dk_sz, dk_bytes, 4u << 20);
@@ -1194,7 +1209,7 @@ static bool try_fa_i8_impl(ggml_backend_vk_context *ctx, vk_context &subctx,
         N_q, KV, H_q, H_kv,
         gqa, (uint32_t)(q->nb[1] / 16u), (uint32_t)(q->nb[2] / 16u), mask ? (uint32_t)(mask->nb[1] / 2u) : 0u,
         (uint32_t)(k->nb[1] / 2u), (uint32_t)(k->nb[2] / 2u), (uint32_t)(v->nb[1] / 2u), (uint32_t)(v->nb[2] / 2u),
-        ggml_get_op_params_f32(dst, 0), mask ? 1u : 0u, qboff, use_v43_fa_fwht ? (npad16 | ((f_v44_fa_skip() > 0 && f_v44_fa_hkv() > 0 && KV <= 32768u) ? 0x80000000u : 0u)) : 0u
+        ggml_get_op_params_f32(dst, 0), rows ? 3u : mask ? 1u : 0u, qboff, use_v43_fa_fwht ? (npad16 | ((f_v44_fa_skip() > 0 && f_v44_fa_hkv() > 0 && KV <= 32768u) ? 0x80000000u : 0u)) : 0u
     };
     const uint32_t toks_per_wg = (WG / 16u) / 2u;
     const uint32_t gx2 = (N_q + toks_per_wg - 1u) / toks_per_wg;
@@ -1245,8 +1260,19 @@ static bool try_fa_i8_impl(ggml_backend_vk_context *ctx, vk_context &subctx,
         vk_pipeline p1 = use_v43_fa
             ? (is_1s ? ((f_v46_kv_mask() > 0 && ps.v46_kv_i8_1s_bc128_masked) ? ps.v46_kv_i8_1s_bc128_masked : ps.v43_kv_i8_1s_bc128) : ps.v43_kv_i8_bc128)
             : (is_bc32 ? ps.kv_i8_bc32 : ps.kv_i8_bc64);
-        ggml_pipeline_request_descriptor_sets(ctx, p1, 1);
-        ggml_vk_dispatch_pipeline(ctx, subctx, p1, { d_K, d_V, d_M, d_KI8, d_VI8, d_SC }, pc, { n_tiles, H_kv, 1u });
+        if (rows) {
+            const auto d_R = ggml_vk_tensor_subbuffer(ctx, rows);
+            auto pack = pc;
+            pack.pad0 = (uint32_t)k->ne[1];
+            ggml_pipeline_request_descriptor_sets(ctx, ps.b390_kv_i8_rows, 1);
+            ggml_vk_dispatch_pipeline(ctx, subctx, ps.b390_kv_i8_rows, { d_K, d_V, d_M, d_KI8, d_VI8, d_SC, d_R }, pack, { n_tiles, H_kv, 1u });
+            static std::atomic_flag seen = ATOMIC_FLAG_INIT;
+            if (!seen.test_and_set(std::memory_order_relaxed))
+                GGML_LOG_INFO("B390 compact prefill N_q=%u rows=%u cache=%u\n", N_q, KV, pack.pad0);
+        } else {
+            ggml_pipeline_request_descriptor_sets(ctx, p1, 1);
+            ggml_vk_dispatch_pipeline(ctx, subctx, p1, { d_K, d_V, d_M, d_KI8, d_VI8, d_SC }, pc, { n_tiles, H_kv, 1u });
+        }
         ggml_vk_sync_buffers(ctx, subctx);
         if (fuse_sig && use_v43_fa_fwht) {
             const uint64_t y_bytes = uint64_t(K_out) * npad16 + uint64_t(K_out / 256u) * npad16 * 4u;
@@ -1837,7 +1863,9 @@ static bool try_fuse_qk_fwht_dec(ggml_backend_vk_context *ctx, vk_context &subct
             if (!perm && cn->op == GGML_OP_PERMUTE && cn->src[0] == c2 && !(cn->flags & GGML_TENSOR_FLAG_OUTPUT) && count_consumers(cgraph, j + 1, cn) == 1u) {
                 perm = cn; c2 = cn; continue;
             }
-            if (cn->op == GGML_OP_FLASH_ATTN_EXT && cn->src[0] == c2 && cn->src[1] && cn->src[2] &&
+            // A row-indexed operation can fall back to upstream attention.
+            // It must always find Q in its original tensor in that case.
+            if (cn->op == GGML_OP_FLASH_ATTN_EXT && cn->src[0] == c2 && cn->src[1] && cn->src[2] && !cn->src[5] &&
                 cn->src[1]->type == GGML_TYPE_Q4_0 && cn->src[2]->type == GGML_TYPE_Q4_0 &&
                 (uint32_t)cn->src[1]->ne[1] >= (uint32_t)f_v46_fa_dmin() &&
                 !(cn->src[1]->ne[2] == 8 && cn->src[1]->ne[1] > 4096)) {
@@ -2748,7 +2776,10 @@ static bool try_fuse_qg_sig(ggml_backend_vk_context * ctx, vk_context & subctx,
     if (!wq->name || !strstr(wq->name, "attn_q.weight")) return false;
 
     ggml_tensor * gnode = nullptr, * snode = nullptr, * knode = nullptr, * vnode = nullptr;
-    for (int j = node_idx + 1; j < cgraph->n_nodes && j < node_idx + 40; ++j) {
+    // Match the gate by its exact input, not its distance from the query.
+    // A split attention graph puts sigmoid at offset 40. A missed match
+    // would leave the packed activation without its intended consumer.
+    for (int j = node_idx + 1; j < cgraph->n_nodes; ++j) {
         ggml_tensor * n = cgraph->nodes[j];
         if (!knode && n->op == GGML_OP_MUL_MAT && n->src[1] == x && n->src[2] == nullptr &&
             n->src[0]->type == GGML_TYPE_Q8_0 && n->src[0]->ne[0] == K && n->src[0]->ne[1] == 256 &&

@@ -5,6 +5,32 @@
 #include <cstdlib>
 
 namespace b390 {
+
+// A new prompt can start in the same batch that finishes another request.
+// Only discard a private, freshly computed fragment after the next target
+// batch succeeded. Never discard a restored or already resumed draft window.
+inline bool cold_prefix(int cached, int64_t ready_at, int64_t before, int ubatch, int first, int last) {
+    if (cached || before < 0 || ubatch <= 0) return false;
+    if (last < 0) return true;
+    return !ready_at && before > 0 && before <= ubatch && first == 0 && int64_t(last) + 1 == before;
+}
+
+// Skipping a draft update affects the entire rendered batch. A single output
+// row, non-text row or peer requires the normal readback and draft update.
+template<class Tokens>
+inline bool one_prompt(const Tokens & tokens, int offset, int count, int id) {
+    if (id < 0 || offset < 0 || count <= 0 || int64_t(offset) + count > int64_t(tokens.size())) {
+        return false;
+    }
+    for (int j = 0; j < count; ++j) {
+        const auto & t = tokens[offset + j];
+        if (t.id_slot != id || t.output || !t.is_prompt || t.i_embd != -1 || t.media || t.attn_scope || t.span) {
+            return false;
+        }
+    }
+    return true;
+}
+
 inline bool parallel_profile(int slots, const char * requested) {
     return (slots == 2 || slots == 4) && requested && requested[0] == '0'+slots && requested[1] == '\0';
 }

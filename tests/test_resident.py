@@ -2,13 +2,13 @@
 from copy import deepcopy
 import unittest
 
-from scripts.resident import compare, fingerprint, request, result, schedule, summarize
+from scripts.resident import compare, compare_replays, fingerprint, replay_schedule, request, result, schedule, summarize
 
 
-def sample(slots=2):
+def sample(slots=2, *, grouped=False):
     cases = []
     sizes = [4096+11*i for i in range(slots)]
-    for group, turn, order in schedule(slots,1):
+    for group, turn, order in schedule(slots,1,grouped):
         rows = []
         for slot in order:
             if group.startswith("width-"):
@@ -26,10 +26,98 @@ def sample(slots=2):
             rows.append(result(packet,reply))
         cases.append(dict(group=group,turn=turn,ms=5000 if turn==-1 else 800,rows=rows))
     return dict(complete=True,rounds=1,target="model",runtime="mock",slots=slots,ctx=131072//slots,
-                layout="normal",length=4096,cases=cases)
+                layout="normal",length=4096,cases=cases,batch_widths=grouped)
 
 
 class ResidentTests(unittest.TestCase):
+    def test_fixed_suffixes_can_be_submitted_together(self):
+        data = sample(4, grouped=True)
+        self.assertEqual([len(case["rows"]) for case in data["cases"][4:9]], [4]*5)
+        self.assertEqual(compare([data])[0]["fixed"], 20)
+        with self.assertRaisesRegex(ValueError, "Submission mode"):
+            compare([data,sample(4)])
+        data["cases"][4]["rows"].pop()
+        with self.assertRaisesRegex(ValueError, "Schedule"):
+            compare([data])
+
+    @staticmethod
+    def replay():
+        data = sample()
+        fresh = [b["rows"][0] for b in data["cases"] if b["group"]=="initial"]
+        resumed = data["cases"][-1]["rows"]
+        data.update(active=[1,2], cases=[])
+        for group, turn, order in replay_schedule(2, 1, [1,2]):
+            rows = []
+            for i in order:
+                row = (fresh if group == "cold" else resumed)[i].copy()
+                row["input"] = fingerprint([turn+1, len(order), i])
+                if group == "resume":
+                    row.update(prompt=4, cached=4096+11*i-4)
+                rows.append(row)
+            ms = 8000 if turn < 0 else (600 if group == "cold" else 200)
+            data["cases"].append(dict(group=group, turn=turn, ms=ms, rows=rows))
+        return data
+
+    def test_replay_pairs_cold_and_resume_per_width(self):
+        first = self.replay()
+        other = deepcopy(first)
+        other.update(compact_prefill=True, cold_tail=False)
+        other["cases"][-1]["rows"][0]["output"] = fingerprint([11]*64)
+        a,b,c,d = compare_replays([first,other])
+        self.assertEqual([r["active"] for r in (a,b,c,d)], [1,2,1,2])
+        self.assertEqual(d["median_ms"], {"cold":600, "resume":200, "total":800})
+        self.assertEqual([r["prompt_tokens"] for r in (a, b, c, d)], [4096, 8203, 4096, 8203])
+        self.assertEqual(d["wall_tps"], {"cold_input":13671.67, "resume_output":640})
+        self.assertEqual(c["wall_tps"]["resume_output"], 320)
+        self.assertTrue(d["compact_prefill"])
+        self.assertFalse(d["cold_tail"])
+        self.assertEqual(d["max_recomputed"], 4)
+        self.assertEqual((b["same_output"], d["same_output"]), (4,3))
+        self.assertEqual((d["cold"],d["same_top6"],d["same_first"]), (2,2,2))
+        self.assertEqual((d["generated"],d["same_generation"]), (2,1))
+        other["cases"][-2]["rows"][0]["top"][1][1] = -1.1
+        changed = compare_replays([first,other])[-1]
+        self.assertEqual((changed["same_first"],changed["same_top6"]), (2,1))
+
+    def test_compare_identifies_reduced_ram_cache_and_prior_default(self):
+        for source, render in ((self.replay(), compare_replays), (sample(), compare)):
+            rows = render([source, dict(source, cache_ram_mib=512)])
+            self.assertEqual(rows[0]["cache_ram_mib"], 1024)
+            self.assertEqual(rows[-1]["cache_ram_mib"], 512)
+            for value in (False, 512.0, 0, -1):
+                with self.subTest(value=value), self.assertRaisesRegex(ValueError, "budget"):
+                    render([dict(source, cache_ram_mib=value)])
+
+    def test_same_active_load_can_be_compared_with_different_slot_budgets(self):
+        two = self.replay()
+        two["active"] = [1]
+        two["cases"] = [b for b in two["cases"] if len(b["rows"]) == 1]
+        one = dict(two, slots=1, ctx=131072)
+        rows = compare_replays([one, two])
+        self.assertEqual([(r["slots"],r["active"]) for r in rows], [(1,1),(2,1)])
+        with self.assertRaisesRegex(ValueError, "active widths"):
+            list(replay_schedule(1,2,[2]))
+
+    def test_replay_detects_incomplete_requests_and_lost_cache(self):
+        for width in ([0], [3], [1,1], []):
+            with self.assertRaises(ValueError):
+                list(replay_schedule(2,1,width))
+        for i, change in ((-2,dict(cached=1,prompt=4095)), (-2,dict(top=[])),
+                          (-1,dict(n=63)), (-1,dict(cached=0,prompt=4096)),
+                          (-1,dict(input="9"*64)), (-1,dict(decode=float("nan")))):
+            data = self.replay()
+            data["cases"][i]["rows"][0].update(change)
+            with self.assertRaises(ValueError):
+                compare_replays([data])
+        first = self.replay()
+        other = deepcopy(first)
+        for batch in other["cases"][-2:]:
+            batch["rows"][0]["input"] = fingerprint([1234])
+        with self.assertRaisesRegex(ValueError, "hashes"):
+            compare_replays([first,other])
+        with self.assertRaises(ValueError):
+            compare_replays([dict(first, cases=first["cases"][:-1])])
+
     def test_score_and_free_generation_are_independent_and_exclude_warmup(self):
         for slots in (2,4):
             a = sample(slots)

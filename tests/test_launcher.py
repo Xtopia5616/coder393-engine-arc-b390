@@ -79,6 +79,24 @@ class ProfileTests(unittest.TestCase):
                 self.assertEqual(env["CODER_V3_TRACE"], "1")
                 self.assertEqual(env["CODER_VK_CACHE_PATH"], str(folder / "vk_pipeline_cache.bin"))
 
+    def test_prompt_cache_budget_preserves_context_and_decode_profile(self):
+        for slots in run.SLOTS:
+            with self.subTest(slots=slots):
+                base, env = run.command(slots=slots)
+                self.assertEqual(run.parser().parse_args([]).cache_ram, 1024)
+                for budget in run.CACHE_RAM_MIB:
+                    parsed = run.parser().parse_args(["--cache-ram", str(budget)])
+                    cmd, settings = run.command(slots=slots, cache_ram=parsed.cache_ram)
+                    expected = list(base)
+                    expected[base.index("--cache-ram") + 1] = str(budget)
+                    self.assertEqual(cmd, expected)
+                    self.assertEqual(settings, env)
+        for invalid in (True, -1, 0, 512.0, "512", 2048):
+            with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, "budget"):
+                run.command(cache_ram=invalid)
+        with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            run.parser().parse_args(["--cache-ram", "-1"])
+
     def test_invalid_parameters(self):
         for params in ({"port": 0}, {"port": 65536}, {"context": 2048}):
             with self.subTest(**params), self.assertRaises(ValueError):

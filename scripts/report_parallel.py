@@ -179,7 +179,8 @@ def compare(runs):
             groups.setdefault(batch["group"], []).append(batch)
         require(measured and measured == set(range(len(measured))), "Missing measured repeats")
         checks = {key: run[key].get("ok") is True for key in
-                  ("probe", "hot_cache", "peers", "prefix_probe", "growth", "fold_probe", "staggered") if key in run}
+                  ("probe", "hot_cache", "peers", "prefix_probe", "growth", "fold_probe", "staggered",
+                   "cold_cancellation") if key in run}
         if "cancellation" in run:
             cancel = run["cancellation"]
             checks["cancellation"] = cancel.get("donor_ended_early") is True and \
@@ -233,15 +234,16 @@ def compare(runs):
 
 
 def render(report):
-    print("| batch | slots | clients | passed/checked | ungraded | median s | speedup | tokens/s | last first ms | "
+    print("| batch | runtime | slots | clients | passed/checked | ungraded | median s | speedup | tokens/s | last first ms | "
           "p95 first ms | missing first |")
-    print("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
+    print("|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
     for group in report["runs"][0]["groups"]:
         for run in report["runs"]:
             row = run["groups"][group]
             first = row["last_first_ms"]
             factor = "-" if row["speedup"] is None else f'{row["speedup"]:.2f}x'
-            print(f'| {group} | {run["slots"]} | {row["clients"]} | {row["passed"]}/{row["checked"]} | '
+            print(f'| {group} | {run.get("runtime") or "-"} | {run["slots"]} | {row["clients"]} | '
+                  f'{row["passed"]}/{row["checked"]} | '
                   f'{row["ungraded"]} | {row["wall_s"]:.3f} | {factor} | '
                   f'{row["sum_tps"]:.2f} | {round(first) if first is not None else "-"} | '
                   f'{display_p95(row["first_p95_ms"])} | {row["first_missing"]} |')
@@ -251,7 +253,7 @@ def render(report):
     for run in report["runs"]:
         checks = " ".join(f"{key}={'PASS' if ok else 'FAIL'}" for key, ok in run["checks"].items())
         warm = ", ".join(run["warmup_failed"]) or "none"
-        print(f'- {run["slots"]} slot(s), {run["passed"]}/{run["checked"]} passed, '
+        print(f'- {run.get("runtime") or "-"}, {run["slots"]} slot(s), {run["passed"]}/{run["checked"]} passed, '
               f'{run["ungraded"]} ungraded, warm-up failures {warm} {checks}'.rstrip())
         if "fold" in run:
             row = run["fold"]

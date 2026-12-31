@@ -57,7 +57,7 @@ def main():
                     check(files == data["files"], "Runtime changed")
                 data.update(files=files, runtime=run.runtime_version(binary))
                 log = args.out / ("warm.log" if step else "cold.log")
-                info = dict(profile="b390")
+                info = dict(profile="b390", slots=args.slots)
                 data["processes"].append(info)
                 with service(cmd, env, log, info) as (_, base):
                     info["batch"] = burst(base, "long", step)

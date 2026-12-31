@@ -17,6 +17,97 @@ from scripts import compare, probe_slots, report_parallel, disk_reuse, peer_isol
 
 
 class PeerTest(unittest.TestCase):
+    def test_cancelled_draft_must_be_cold_then_cache_normally(self):
+        trace = "slot release: id  0 | task 9 | stop processing: n_tokens = 1536, truncated = 0"
+        cached = 0
+
+        def close(_base, _log, body, interrupt):
+            request = json.loads(body)
+            self.assertFalse(request["cache_prompt"])
+            self.assertTrue(request["stream"])
+            self.assertEqual(request["id_slot"], 0)
+            interrupt(lambda marker, _: marker == "draft-tail skipped=")
+            return lambda *_: True, lambda: trace
+
+        def batch(_base, queries):
+            result = []
+            for q in queries:
+                size = len(q["prompt"])
+                hit = size-1 if size % 2 else cached
+                timings = dict(predicted_n=8, cache_n=hit, prompt_n=size-hit)
+                result.append(dict(id_slot=q["id_slot"], timings=timings, content="text", stop_type="limit"))
+            return result
+
+        with patch.object(bench,"disconnect_after",close), patch.object(bench,"together",batch):
+            self.assertTrue(bench.cold_cancellation("test",None)["ok"])
+            cached = 512
+            with self.assertRaisesRegex(ValueError, "prefix was reused"):
+                bench.cold_cancellation("test",None)
+            trace = trace.replace("1536","7680")
+            with self.assertRaisesRegex(ValueError, "partially filled"):
+                bench.cold_cancellation("test",None)
+
+    def test_dispatch_uses_observed_paths(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root)/"server.log"
+            path.write_text("B390 compact prefill N_q=512 rows=512 cache=1024\n"
+                            "B390 mixed prompt prefix=7 suffix=383\n"
+                            "draft-tail skipped=512 remaining=4096 keep=2564 slot=0\n"
+                            "draft-tail skipped=505 remaining=3591 keep=2564 slot=1\n", encoding="utf8")
+            self.assertEqual(compare.parallel_dispatch(path),
+                             dict(compact_prefill=True, mixed_graphs=1, deferred_batches=2, deferred_tokens=1017,
+                                  deferred_by_slot={"0":512,"1":505}))
+
+    def test_prompt_cache_peak_counts_only_saved_states(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root)/"server.log"
+            path.write_text("srv update:  - cache state: 2 prompts, 225.5 MiB (limits: 512.000 MiB, 131072 tokens)\n"
+                            "GPU shared 16000 MiB, cache state: unavailable\n"
+                            "srv update:  - cache state: 3 prompts, 459.200 MiB (limits: 512.000 MiB, 131072 tokens)\n"
+                            "srv update:  - cache state: 4 prompts, 351.2 MiB (limits: 512.000 MiB, 131072 tokens)\n")
+            self.assertEqual(compare.parallel_dispatch(path)["prompt_cache"],
+                             dict(prompts_at_peak=3, peak_mib=459.2, limit_mib=512.0))
+
+    def test_peer_retry_covers_alternating_slot_order(self):
+        self._retry(False)
+
+    def test_peer_retry_covers_prompt_similarity_before_lru(self):
+        self._retry(True)
+
+    def _retry(self, similarity):
+        turn = 0
+        last = None
+        owner = 0
+
+        def schedule(_base, path, body):
+            nonlocal turn, last, owner
+            if path == "/tokenize":
+                return {"tokens": list(body["content"].encode())}
+            self.assertEqual(path, "/completion")
+            # Reproduce the two-slot scheduler alternating ownership of each
+            # odd request. Only patterns 1 and 3 reach slot 1 on the first pass.
+            if similarity:
+                first = body["prompt"][0]
+                if len(first) == 513 and first != last:
+                    owner = 1 - owner
+                ids = [owner, 1 - owner] if len(first) == 513 else [0, 1]
+                last = max(body["prompt"], key=len)
+            else:
+                ids = [0, 1] if turn < 5 or turn % 2 == 0 else [1, 0]
+            turn += 1
+            top = [{"id": i, "logprob": -i} for i in range(6)]
+            prob = {"id": 0, "top_logprobs": top}
+            return [dict(id_slot=slot, timings=dict(cache_n=0, prompt_n=len(p), predicted_n=2),
+                         completion_probabilities=[prob, prob])
+                    for slot, p in zip(ids, body["prompt"])]
+
+        with patch.object(peer_isolation, "post", side_effect=schedule):
+            result = peer_isolation.probe("local", 2, {"example": "code"}, length=513, decode=True)
+        self.assertTrue(result["ok"])
+        self.assertEqual(turn, 18)
+        self.assertEqual(len(result["samples"]), 36)
+        self.assertTrue(all(g["variants"] == 4 for g in result["groups"]))
+
     def test_folded_chat_restores_system_only_while_its_actual_prefix_matches(self):
         def route(base, path, req):
             if path == "/apply-template":
@@ -140,6 +231,16 @@ class PeerTest(unittest.TestCase):
             self.assertFalse(report["ok"])
             self.assertFalse(report["groups"][0]["ok"])
 
+    def test_identical_but_invalid_scores_do_not_pass(self):
+        for token, logp in ((4, -5.0), (-1, -5.0), (5, -3.0), (5, float("-inf"))):
+            samples = self.samples()
+            for sample in samples:
+                sample["top"][-1] = [token, logp]
+            with self.assertRaisesRegex(ValueError, "ranking"):
+                peer_isolation.compare_peers(samples, ["focus"], 2)
+        with self.assertRaisesRegex(ValueError, "tolerance"):
+            peer_isolation.compare_peers(self.samples(), ["focus"], 2, float("inf"))
+
     def test_decode_coverage_requires_an_identical_visible_first_token(self):
         prefills = self.samples()
         decode = [dict(s, step=1, input="target+1", lengths=[n+1 for n in s["lengths"]])
@@ -204,22 +305,46 @@ class ParallelProfileTests(unittest.TestCase):
                         self.assertEqual(int(cmd[cmd.index("--kv-unified-per-slot")+1])*slots, context)
                         self.assertEqual(env["CODER_B390_PARALLEL"], str(slots))
                         self.assertEqual(env["CODER_B390_SHARE"], "1")
-                        self.assertEqual(env["LLAMA_KV_ROWS_DISABLE"], "1")
+                        self.assertNotEqual("LLAMA_KV_ROWS_DISABLE" in env, "CODER_B390_PREFILL_ROWS" in env)
                     else:
                         self.assertNotIn("--kv-unified", cmd)
                         self.assertNotIn("CODER_B390_PARALLEL", env)
                         self.assertNotIn("LLAMA_KV_ROWS_DISABLE", env)
 
     def test_slots_isolate_caches_profiles_and_external_overrides(self):
-        outside = {"CODER_B390_PARALLEL": "8", "CODER_B390_PAR_CAP": "1", "LLAMA_KV_ROWS_DISABLE": "1"}
+        outside = {"CODER_B390_PARALLEL": "8", "CODER_B390_PAR_CAP": "1", "LLAMA_KV_ROWS_DISABLE": "1",
+                   "CODER_B390_PREFILL_ROWS": "9", "CODER_B390_COLD_TAIL": "9"}
         caches = set()
         with patch.dict(os.environ, outside):
             for slots in run.SLOTS:
                 cmd, env = run.command(slots=slots, disk_cache="tmp-cache")
                 self.assertNotIn("CODER_B390_PAR_CAP", env)
                 self.assertNotEqual(env.get("CODER_B390_PARALLEL"), "8")
+                for key in ("CODER_B390_COLD_TAIL", "CODER_B390_PREFILL_ROWS"):
+                    self.assertNotEqual(env.get(key), "9")
+                    if slots == 1:
+                        self.assertNotIn(key, env)
                 caches.add(cmd[cmd.index("--cache-disk")+1])
         self.assertEqual(len(caches), 3)
+
+    def test_new_prefill_needs_both_graph_and_shader(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            server = Path(tmp)/"llama-server.exe"
+            marker = b"CODER_B390_PREFILL_ROWS"
+            for graph in (b"", b"old", marker):
+                for shader in (b"old", marker):
+                    server.with_name("llama.dll").write_bytes(graph)
+                    server.with_name("ggml-vulkan.dll").write_bytes(shader)
+                    _, env = run.command(server=server, slots=2)
+                    ready = graph == shader == marker
+                    self.assertEqual("CODER_B390_PREFILL_ROWS" in env, ready)
+                    self.assertEqual("LLAMA_KV_ROWS_DISABLE" in env, not ready)
+                    self.assertNotIn("CODER_B390_COLD_TAIL", env)
+            server.with_name("llama-server-impl.dll").write_bytes(b"CODER_B390_COLD_TAIL")
+            for slots in (1,2,4):
+                _, env = run.command(server=server, slots=slots)
+                self.assertEqual("CODER_B390_COLD_TAIL" in env, slots > 1)
+                self.assertEqual("CODER_B390_PREFILL_ROWS" in env, slots > 1)
 
     def test_disk_cache_is_created_at_launch_only(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -229,7 +354,20 @@ class ParallelProfileTests(unittest.TestCase):
             self.assertFalse(cache.exists())
             run.prepare_cache(cmd)
             run.prepare_cache(cmd)
-            self.assertTrue((cache / "slots-2-ctx-131072").is_dir())
+            self.assertTrue(Path(cmd[cmd.index("--cache-disk")+1]).is_dir())
+
+    def test_dense_and_compact_caches_are_separate_and_preserve_the_old_path(self):
+        with patch.object(run, "_feature", return_value=True):
+            compact, _ = run.command(slots=2, disk_cache="cache")
+            old, env = run.command(slots=2, disk_cache="cache", dense_kv=True)
+            self.assertEqual(Path(old[old.index("--cache-disk")+1]).name, "slots-2-ctx-131072")
+            self.assertEqual(Path(compact[compact.index("--cache-disk")+1]).name, "slots-2-ctx-131072-rows-v1")
+            self.assertEqual(env["LLAMA_KV_ROWS_DISABLE"], "1")
+            self.assertNotIn("CODER_B390_PREFILL_ROWS", env)
+            self.assertNotIn("CODER_B390_COLD_TAIL", env)
+            self.assertEqual(run.command(slots=1), run.command(slots=1, dense_kv=True))
+        with patch.object(run, "_feature", return_value=False):
+            self.assertEqual(run.command(slots=2, disk_cache="cache"), (old, env))
 
     def test_unsupported_slots_and_efforts(self):
         for n in (-1, 0, 3, 5, 8, True, 2.0):
@@ -295,6 +433,18 @@ class ParallelProfileTests(unittest.TestCase):
 
 
 class ConcurrentMeasurementTests(unittest.TestCase):
+    def test_short_peers_can_exercise_mixed_prefill_and_decode(self):
+        for slots in ("2", "4"):
+            args = bench.parser().parse_args(["--out", "ignored", "--slots", slots, "--peer-length", "7",
+                                              "--peer-decode", "--checkpoints", "0"])
+            self.assertEqual((args.peer_length, args.peer_decode, args.checkpoints), (7, True, 0))
+
+    def test_idle_slot_controls_send_exactly_one_existing_request(self):
+        singles = ("solo-short", "solo-code", "solo-edit", "solo-chat", "solo-long", "solo-chat-cold")
+        names = ("notice", "invoice", "market", "east", "key0", "chat-cold-invoice")
+        parsed = bench.parser().parse_args(["--out", "ignored", "--slots", "2", "--groups", *singles])
+        self.assertEqual([bench.GROUPS[k] for k in parsed.groups], [(n,) for n in names])
+
     def test_cold_chats_disable_reuse_and_retain_the_same_edit_request_and_grade(self):
         self.assertEqual(bench.GROUPS["chat-cold4"][:2], bench.GROUPS["chat-cold2"])
         timings = dict(predicted_n=10,cache_n=0,prompt_n=9160,prompt_ms=60,predicted_ms=25)
@@ -320,6 +470,50 @@ class ConcurrentMeasurementTests(unittest.TestCase):
             timings["cache_n"]=1
             with self.assertRaisesRegex(ValueError,"reuse"):
                 bench.chat(client,"http://127.0.0.1",name)
+
+    def test_long_edit_payloads_differ_only_by_prompt_reuse(self):
+        self.assertEqual(bench.GROUPS["chat-cache4"][:2], bench.GROUPS["chat-cache2"])
+        for key in bench.GROUPS["chat-cache4"]:
+            task = key.removeprefix("chat-cache-")
+            calls = []
+            def serve(req, timeout):
+                calls.append(json.loads(req.data))
+                tm = dict(predicted_n=10,cache_n=8110 if calls[-1]["cache_prompt"] else 0,
+                          prompt_n=10,prompt_ms=60,predicted_ms=25)
+                item = dict(choices=[dict(delta=dict(content=bench.CASES[task][3]),finish_reason="stop")], timings=tm)
+                return io.BytesIO(b"data: "+json.dumps(item).encode()+b"\n\ndata: [DONE]\n\n")
+            client = Mock()
+            client.open.side_effect = serve
+            cold, cached = [bench.chat(client, "http://127.0.0.1", k) for k in ("chat-cold-"+task, key)]
+            self.assertEqual(calls[1], dict(calls[0], cache_prompt=True))
+            self.assertTrue(cold["ok"] and cached["ok"])
+            self.assertEqual((cold["cached"], cached["cached"]), (0, 8110))
+            self.assertNotEqual(cold["request"], cached["request"])
+            self.assertEqual(cold["output"], cached["output"])
+
+    def test_too_small_context_rejected_for_all_long_chat_groups(self):
+        for key in ("chat-cold2", "chat-cold4", "solo-chat-cold", "chat-cache2", "chat-cache4"):
+            args = bench.parser().parse_args(["--out","ignored","--slots","2","--context","16384","--groups",key])
+            with patch.object(bench, "check_idle"), self.assertRaisesRegex(ValueError, "8K per slot"):
+                bench.execute(args)
+
+    def test_long_peer_uses_server_template_and_keeps_short_controls(self):
+        cases = bench.peer_inputs("unused", None)
+        self.assertEqual(cases, {k:bench.CASES[k][2] for k in ("audio_upload", "invoice")})
+        for project in bench.PROJECTS:
+            name = "chat-cold-" + project
+            with patch.object(bench, "post", return_value={"prompt": "rendered edit"}) as post:
+                self.assertEqual(bench.peer_inputs("base", project), {name:"rendered edit"})
+                post.assert_called_once_with("base", "/apply-template",
+                                             dict(messages=bench.conversation(name), reasoning_effort="low"))
+        with patch.object(bench, "post", return_value={"prompt": ""}), self.assertRaisesRegex(ValueError,"template"):
+            bench.peer_inputs("base", "invoice")
+        with patch.object(bench, "check_idle"):
+            for slots, context, failure in (("1","131072","Peer tests"), ("4","32768","8K per slot")):
+                args = bench.parser().parse_args(["--out","ignored","--slots",slots,"--context",context,
+                                                  "--peer-history","invoice","--groups","short"])
+                with self.assertRaisesRegex(ValueError, failure):
+                    bench.execute(args)
 
     def test_chat_failure_diagnostics_capture_only_visible_text_and_omit_it_from_reports(self):
         def event(delta, stop=None):
@@ -403,12 +597,20 @@ class ConcurrentMeasurementTests(unittest.TestCase):
         for mark in (True,False):
             with self.assertRaisesRegex(ValueError, "Missing fold round"):
                 report_parallel.compare([{**run, "fold_probe":dict(ok=mark)}])
-        for key in ("probe", "hot_cache", "peers", "prefix_probe", "growth", "cancellation"):
+        for key in ("probe", "hot_cache", "peers", "prefix_probe", "growth", "cancellation", "cold_cancellation"):
             result = report_parallel.compare([{**run, key:dict(ok=False)}])
             self.assertFalse(result["ok"])
             self.assertFalse(result["runs"][0]["checks"][key])
             self.assertEqual(result["runs"][0]["checked"], 3)
             self.assertEqual(result["runs"][0]["ungraded"], 3)
+
+    def test_comparison_of_two_builds_with_same_slot_count_labels_both(self):
+        builds = [dict(self.example(2), runtime=name) for name in ("reference","candidate")]
+        text = io.StringIO()
+        with redirect_stdout(text):
+            report_parallel.render(report_parallel.compare(builds))
+        self.assertIn("| pair | reference | 2 |",text.getvalue())
+        self.assertIn("| pair | candidate | 2 |",text.getvalue())
 
     def test_a_wrong_or_missing_output_cannot_claim_speedup_in_either_direction(self):
         for fail_on in (0,1):
@@ -442,9 +644,31 @@ class ConcurrentMeasurementTests(unittest.TestCase):
         for slots in run.SLOTS:
             args = bench.parser().parse_args(["--out", "unused", "--slots", str(slots)])
             self.assertEqual(bench.params(args, 8765), run.command(port=8765, slots=slots, spellbreak=True))
-            self.assertEqual(args.dense, slots > 1)
+            self.assertEqual(args.dense, slots > 1 and "CODER_B390_PREFILL_ROWS" not in run.command(slots=slots)[1])
             self.assertEqual(args.share, slots > 1)
             self.assertEqual(args.unified, slots > 1)
+
+    def test_explicit_attention_controls_do_not_use_compact_prefill(self):
+        def options(*flags):
+            args = bench.parser().parse_args(["--out", "unused", "--slots", "2", *flags])
+            return bench.params(args, 8765)[1]
+
+        with patch.object(run, "_feature", return_value=True):
+            self.assertEqual(options()["CODER_B390_PREFILL_ROWS"], "1")
+            self.assertNotIn("LLAMA_KV_ROWS_DISABLE", options())
+            self.assertNotIn("CODER_B390_COLD_TAIL", options("--no-cold-tail"))
+            self.assertEqual(options("--cancel-cold-test")["CODER_B390_COLD_TAIL"], "1")
+            for flags in (("--no-cold-tail",), ("--no-share",), ("--context", "8192")):
+                with self.assertRaisesRegex(ValueError, "requires cold-tail"):
+                    options("--cancel-cold-test", *flags)
+            for flag in ("--dense","--no-dense","--reference-attention"):
+                self.assertNotIn("CODER_B390_PREFILL_ROWS", options(flag))
+            self.assertEqual(options("--dense")["LLAMA_KV_ROWS_DISABLE"], "1")
+            self.assertNotIn("LLAMA_KV_ROWS_DISABLE", options("--no-dense"))
+            for flags in (("--fixed", "4"), ("--no-share", "--no-unified")):
+                env = options(*flags)
+                self.assertNotIn("CODER_B390_COLD_TAIL", env)
+                self.assertNotIn("CODER_B390_PREFILL_ROWS", env)
 
     def test_mixed_workloads_include_an_edit_and_an_open_response(self):
         self.assertEqual(bench.GROUPS["blend2"], bench.GROUPS["blend4"][:2])

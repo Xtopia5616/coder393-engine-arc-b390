@@ -10,11 +10,15 @@ from scripts.probe_slots import post
 # generation length. Do not compare different batch geometries to one another.
 def compare_peers(samples, cases, slots, tolerance=0.0001, *, steps=1):
     check(steps in (1, 2), "Use one or two probe positions")
+    check(math.isfinite(tolerance) and tolerance >= 0, "Invalid score tolerance")
     grouped = defaultdict(list)
     for row in samples:
         check(row["case"] in cases and 0 <= row["slot"] < slots, "Unexpected case or slot")
-        check(len(row["lengths"]) == slots and all(n > 0 for n in row["lengths"]), "Invalid shape")
-        check(len(row["top"]) == 6 and all(math.isfinite(logp) for _, logp in row["top"]), "Invalid scores")
+        check(len(row["lengths"]) == slots and all(type(n) is int and n > 0 for n in row["lengths"]), "Invalid shape")
+        top = row["top"]
+        check(len(top) == 6 and all(type(i) is int and i >= 0 and math.isfinite(p) for i, p in top)
+              and len({i for i, _ in top}) == 6 and all(a[1] >= b[1] for a, b in zip(top, top[1:])),
+              "Invalid scores or token ranking")
         step = row.get("step", 0)
         check(0 <= step < steps, "Unexpected token position")
         key = (row["case"], row["input"], row["slot"], tuple(row["lengths"]), step)
@@ -63,9 +67,14 @@ def probe(base, slots, cases, *, length=None, decode=False):
     targets = {name: tokenize(text, True) for name, text in cases.items()}
     positions = [(name, i) for name in cases for i in range(slots)]
     for attempt in range(3):
+        # Repeating a peer can pin it to the same slot by prompt similarity.
+        # Rotate each pass so each variant also visits every LRU phase.
+        order = peers + peers[:1] if not attempt else [
+            peers[(i + phase + attempt + 1) % len(peers)]
+            for phase in range(slots) for i in range(len(peers))]
         for name, position in positions:
             target = targets[name]
-            for pattern in [*peers, peers[0]]:
+            for pattern in order:
                 prompts = [pattern] * (slots-1)
                 prompts.insert(position, target)
                 # One array request avoids arrival jitter between HTTP clients.

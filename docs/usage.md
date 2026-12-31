@@ -112,7 +112,9 @@ $r.generation_settings.stop
 
 比较两次请求的 `timings`。`cache_n` 是复用词元数，`prompt_n` 是新处理的输入词元数，`prompt_ms` 是处理输入的毫秒数。`predicted_per_second` 只衡量生成阶段。追问即使生成速度相同，也可能因少处理输入而更快返回。
 
-默认内存提示缓存为 1,024 MiB，保留 6 个上下文检查点。若要跨进程复用长前缀，可显式指定私有磁盘目录。请为不同主模型分开指定目录，例如原版使用下面的路径，合并版使用 `prompt-cache\spellbreak`。
+默认内存提示缓存为 1,024 MiB，保留 6 个上下文检查点。从 v1.1.0-rc.5 开始，可以用 `--cache-ram 512` 调低闲置会话的缓存额度，保留原有上下文窗口。旧会话可能更早被淘汰。需要进一步减少活动槽占用时，减小 `--context`。
+
+若要跨进程复用长前缀，可显式指定私有磁盘目录。请为不同主模型分开指定目录，例如原版使用下面的路径，合并版使用 `prompt-cache\spellbreak`。多槽运行库会在该目录下按槽数、总窗口及[注意力计算方式](concurrency.md)建立子目录。首次切换新版多槽计算时，原来的磁盘缓存会保留，新的子目录需要重新积累缓存。
 
 ```powershell
 .\start.cmd --disk-cache "$env:LOCALAPPDATA\Coder393\prompt-cache\original"

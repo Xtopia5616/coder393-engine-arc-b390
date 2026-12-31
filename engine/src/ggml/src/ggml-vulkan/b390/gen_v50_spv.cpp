@@ -283,7 +283,7 @@ void main() {
         barrier();
         for (uint tile = t_start; tile < n_tiles; ++tile) {
             uint kv0 = tile * BC;
-            if (p.has_mask != 0u && t_start == 0u) {
+            if (p.has_mask == 1u && t_start == 0u) {
                 uint tok_lo = min(tok_base, p.N_q - 1u), tok_hi = min(tok_base + TOKS_PER_WG - 1u, p.N_q - 1u);
                 uint kv_last = min(kv0 + BC - 1u, p.KV - 1u);
                 float m_lo0 = unpackHalf2x16(uint(mbuf.m[tok_lo * p.m_nb1 + kv0])).x;

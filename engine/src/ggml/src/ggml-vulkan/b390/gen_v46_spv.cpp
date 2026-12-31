@@ -1067,10 +1067,33 @@ layout(push_constant) uniform PC {
 const uint BC = 128u, VTSTR = BC / 4u;
 shared float sdk[BC * 4u], sdv[BC * 4u], mk[4], mv[4];
 shared uint col_active[BC];
+#ifdef B390_ROW_MAP
+layout(binding=6) readonly buffer RowMap { int idx[]; } rows;
+shared uint physical[BC];
+// Q4_0 can encode d < 0. Reduce magnitudes, then keep the original
+// sign during conversion. A one-row tail tile may have no positive d.
+#define B390_SCALE_SIZE(d) abs(d)
+#else
+// Preserve the existing single-slot profile.
+#define B390_SCALE_SIZE(d) (d)
+#endif
 shared uint tile_active;
 void main() {
     uint tid = gl_LocalInvocationID.x, tile = gl_WorkGroupID.x, h_kv = gl_WorkGroupID.y;
     uint kv0 = tile * BC, n_tiles = (p.KV + BC - 1u) / BC;
+#ifdef B390_ROW_MAP
+    // The row list contains one sequence in position order. Reject padding
+    // before loading scales. pad0 is the physical cache extent for this pass.
+    uint cix = kv0 + tid;
+    int row = cix < p.KV ? rows.idx[cix] : -1;
+    bool live = row >= 0 && uint(row) < p.pad0;
+    // A 512-token batch spans less than the 2048-token sliding window.
+    // The first and last queries cover every visible column.
+    if (live) live = mbuf.m[cix] == 0u || mbuf.m[(p.N_q - 1u) * p.m_nb1 + cix] == 0u;
+    col_active[tid] = live ? 1u : 0u;
+    physical[tid] = live ? uint(row) : 0u;
+    barrier();
+#else
     if (p.has_mask != 0u) {
         if (tid == 0u) tile_active = 0u;
         barrier();
@@ -1087,17 +1110,21 @@ void main() {
         barrier();
         if (tile_active == 0u) return;
     }
+#endif
     for (uint i = tid; i < BC * 4u; i += 128u) {
         uint c = i >> 2u, blk = i & 3u, pos = kv0 + c;
         bool ok = (pos < p.KV) && (p.has_mask == 0u || col_active[c] != 0u);
+#ifdef B390_ROW_MAP
+        pos = physical[c];
+#endif
         sdk[i] = ok ? unpackHalf2x16(uint(kbuf.u16[pos * p.k_nb1_u16 + h_kv * p.k_nb2_u16 + blk * 9u])).x : 0.0;
         sdv[i] = ok ? unpackHalf2x16(uint(vbuf.u16[pos * p.v_nb1_u16 + h_kv * p.v_nb2_u16 + blk * 9u])).x : 0.0;
     }
     barrier();
     if (tid < 8u) {
         uint blk = tid & 3u; float mx = 0.0;
-        if (tid < 4u) { for (uint c = 0u; c < BC; ++c) mx = max(mx, sdk[c * 4u + blk]); mk[blk] = mx; }
-        else          { for (uint c = 0u; c < BC; ++c) mx = max(mx, sdv[c * 4u + blk]); mv[blk] = mx; sco.s[(h_kv * n_tiles + tile) * 8u + 4u + blk] = mx / 15.0; }
+        if (tid < 4u) { for (uint c = 0u; c < BC; ++c) mx = max(mx, B390_SCALE_SIZE(sdk[c * 4u + blk])); mk[blk] = mx; }
+        else          { for (uint c = 0u; c < BC; ++c) mx = max(mx, B390_SCALE_SIZE(sdv[c * 4u + blk])); mv[blk] = mx; sco.s[(h_kv * n_tiles + tile) * 8u + 4u + blk] = mx / 15.0; }
     }
     barrier();
     if (tid == 0u) {
@@ -1113,6 +1140,9 @@ void main() {
         float f = sdk[i] * inv_k;
         uint q_lo[4] = uint[4](0u,0u,0u,0u), q_hi[4] = uint[4](0u,0u,0u,0u);
         if (pos < p.KV && (p.has_mask == 0u || col_active[c] != 0u)) {
+#ifdef B390_ROW_MAP
+            pos = physical[c];
+#endif
             uint kb = pos * p.k_nb1_u16 + h_kv * p.k_nb2_u16 + blk * 9u;
             [[unroll]] for (uint j = 0u; j < 4u; ++j) {
                 uint raw = uint(kbuf.u16[kb+1u+j*2u]) | (uint(kbuf.u16[kb+2u+j*2u]) << 16u);
@@ -1137,9 +1167,20 @@ void main() {
         bool ok1=(kv0+c0+1u<p.KV)&&(p.has_mask==0u||col_active[c0+1u]!=0u);
         bool ok2=(kv0+c0+2u<p.KV)&&(p.has_mask==0u||col_active[c0+2u]!=0u);
         bool ok3=(kv0+c0+3u<p.KV)&&(p.has_mask==0u||col_active[c0+3u]!=0u);
+#ifdef B390_ROW_MAP
+        uint vb0 = physical[c0]    *st + h_kv*p.v_nb2_u16 + blk*9u;
+        uint vb1 = physical[c0+1u]*st + h_kv*p.v_nb2_u16 + blk*9u;
+        uint vb2 = physical[c0+2u]*st + h_kv*p.v_nb2_u16 + blk*9u;
+        uint vb3 = physical[c0+3u]*st + h_kv*p.v_nb2_u16 + blk*9u;
+#endif
         [[unroll]] for (uint j = 0u; j < 8u; ++j) {
+#ifdef B390_ROW_MAP
+            uint r0=ok0?uint(vbuf.u16[vb0+1u+j]):0u, r1=ok1?uint(vbuf.u16[vb1+1u+j]):0u;
+            uint r2=ok2?uint(vbuf.u16[vb2+1u+j]):0u, r3=ok3?uint(vbuf.u16[vb3+1u+j]):0u;
+#else
             uint r0=ok0?uint(vbuf.u16[b0+1u+j]):0u, r1=ok1?uint(vbuf.u16[b0+st+1u+j]):0u;
             uint r2=ok2?uint(vbuf.u16[b0+2u*st+1u+j]):0u, r3=ok3?uint(vbuf.u16[b0+3u*st+1u+j]):0u;
+#endif
             uint shifts[4]=uint[4](0u,8u,4u,12u), doffs[4]=uint[4](j*2u,j*2u+1u,16u+j*2u,16u+j*2u+1u);
             [[unroll]] for (uint t = 0u; t < 4u; ++t) {
                 uint sh = shifts[t];
@@ -1154,6 +1195,7 @@ void main() {
 }
 )";
     emit(out, "spv_v46_kv_i8_1s_bc128_masked", comp(kv_i8_1s_masked, "v46_kv_i8_1s_bc128_masked", {}));
+    emit(out, "spv_b390_kv_i8_rows", comp(kv_i8_1s_masked, "b390_kv_i8_rows", {{"B390_ROW_MAP","1"}}));
 
     std::fclose(out);
     std::printf("Wrote v46_spv.h\n");
