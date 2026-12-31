@@ -41,6 +41,7 @@ class BenchmarkDataTests(unittest.TestCase):
             "rc1": ([72, 69, 71], [["key2"], ["key2"], []], [17.114, 13.677, 11.065]),
             "rc2": ([72, 71, 72], [[], [], ["audio_upload"]], [16.203, 12.946, 10.597]),
             "rc3": ([72, 70, 70], [[], [], ["key2"]], [16.306, 13.294, 10.066]),
+            "rc4": ([72, 71, 72], [[], ["key2"], []], [17.222, 13.001, 11.563]),
         }
         for label, (passed, warm, four) in expected.items():
             with self.subTest(label=label):
@@ -62,6 +63,11 @@ class BenchmarkDataTests(unittest.TestCase):
                     self.assertEqual(sum(row["checked"] for row in groups.values()), 72)
                     self.assertEqual(sum(row["ungraded"] for row in groups.values()), 18)
                     self.assertEqual(round(groups["four"]["wall_s"],3), four[i])
+                    if label=="rc4":
+                        self.assertEqual(run["runtime"],"1.1.0-rc.4")
+                        self.assertEqual(groups["four"]["speedup"] is None,i==1)
+                        self.assertEqual(groups["four"]["failed"],["audio_upload"] if i==1 else [])
+                        self.assertEqual(groups["follow"]["passed"],6)
                     batches = runs[i]["batches"]
                     self.assertEqual([(b["repeat"],b["group"]) for b in batches],
                                      [(repeat,name) for repeat in (-1,0,1,2) for name in ORDER])
