@@ -105,7 +105,12 @@ def service(cmd, env, log, info):
             check(("adding speculative implementation 'draft-dflash2'" in trace)
                   == (info["profile"] != "plain"), "Unexpected draft dispatch")
             print(info["profile"], "ready in", info["ready_s"], "s", flush=True)
-            yield client, base
+            if "gpu_process" in info:
+                from scripts.gpu_memory import observe
+                with observe(proc.pid, info["gpu_process"]):
+                    yield client, base
+            else:
+                yield client, base
         finally:
             try:
                 if proc.poll() is None:

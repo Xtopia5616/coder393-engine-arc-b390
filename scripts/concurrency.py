@@ -319,6 +319,8 @@ def execute(args):
     if args.batch_size or args.stagger_test:
         info["batch_size"] = int(cmd[cmd.index("-b")+1])
         info["ub512_mode"] = int(env["CODER_V39_UB512"])
+    if args.gpu_memory:
+        info["gpu_process"] = {}
     def save():
         tmp = path.with_suffix(".tmp")
         tmp.write_text(json.dumps(info, indent=2)+"\n", encoding="utf8")
@@ -394,6 +396,8 @@ def parser():
     p.add_argument("--separate-turns", action="store_true", help="keep the final checkpoint split for short suffixes")
     p.add_argument("--fixed", type=int, choices=range(1, 16), help="disable adaptive policy, fixed draft length")
     p.add_argument("--trace", action="store_true")
+    p.add_argument("--gpu-memory", action="store_true",
+                   help="sample Windows GPU Process Memory for the server at one-second intervals (requires pwsh)")
     p.add_argument("--qmax", type=int, choices=(8,16,24,32))
     p.add_argument("--dense", action=argparse.BooleanOptionalAction, help="disable row-indexed flash attention")
     p.add_argument("--share", action=argparse.BooleanOptionalAction, help="enable exact common-prefix sharing")

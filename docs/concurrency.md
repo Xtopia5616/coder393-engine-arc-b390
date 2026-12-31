@@ -147,3 +147,15 @@ python -B scripts/report_parallel.py "$dir/stagger-2/run.json"
 输出间隔按客户端实际收到的非空文本块计算，每轮取插入时刻之后结束的最长一次间隔，多槽取最慢的一条。没有真实重叠时不报告整组的间隔中位数。文本块可能包含多个词元。新请求的首字时间从它自己发出时算起，整组则从第一批开始到全部返回。报告分别列出完成重叠的批次、能判对错的请求和只测时间的请求。
 
 测试工具的 `--batch-size` 同时改变逻辑批和微批大小。可选 128、256、512、768 或 1024。后两档实验在测量进程中将 `CODER_V39_UB512` 设为 2，允许使用相应矩阵宽度的 Vulkan 路径。日常启动配置保留 512。
+
+### 记录推理进程的 GPU 内存
+
+Windows 上可以给 `scripts/concurrency.py` 加 `--gpu-memory`。需要 PowerShell 7（`pwsh`）和系统的 `GPU Process Memory` 性能计数器。脚本在服务就绪后等第一份读数，再开始发请求。未指定时不启动采样进程。该参数不影响日常启动或物理内存保护。
+
+```powershell
+python -B scripts/concurrency.py --slots 2 --runs 3 --warmup 1 --gpu-memory --groups code four --out bench-runs/gpu-01
+```
+
+结果在 `run.json` 的 `gpu_process` 中。`samples` 是采样次数，`interval_s` 是请求的采样间隔（秒）。`first` 和 `peak` 记录首次值以及各列各自的采样最大值。`shared_bytes` 是共享 GPU 内存，`dedicated_bytes` 是专用 GPU 内存，`committed_bytes` 是系统为该进程报告的提交量，单位均为字节。只汇总本次推理进程的计数器实例，不写入进程号、设备标识或其他应用的读数。
+
+采样为每秒一次，短峰值可能遗漏。集成显卡主要使用共享系统内存，不应将这三列相加或与系统占用重复相加。检查整机余量用 `min_free_mib`，该值来自独立的物理内存监视器。采样程序本身也会占用一些系统资源，成对比较请对两边启用相同的测量方式。
