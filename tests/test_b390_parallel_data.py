@@ -3,6 +3,7 @@ import json
 import math
 from hashlib import sha256
 from pathlib import Path
+from statistics import median
 import unittest
 
 from scripts import report_parallel
@@ -15,6 +16,32 @@ ORDER = ["short", "code", "edit", "chat", "generate", "four", "mixed", "isolate4
 
 
 class BenchmarkDataTests(unittest.TestCase):
+    def test_rc4_mixed_generation_keeps_open_responses_out_of_correctness_counts(self):
+        expected = {2:[(10.782,9.249),(10.340,6.883)],4:[(13.020,11.002),(13.137,9.103)]}
+        for slots, medians in expected.items():
+            runs = []
+            for mode in ("coupled","auto"):
+                for suffix in ("","-b"):
+                    trial = json.loads((DATA/"rc4"/f"blend-{slots}-{mode}{suffix}.json").read_bytes())
+                    runs.append(trial)
+                    self.assertEqual(trial["files"],runs[0]["files"])
+                    self.assertEqual(trial["slots"],slots)
+                    self.assertEqual(trial["couple_copy"],mode=="coupled")
+                    self.assertEqual([b["repeat"] for b in trial["batches"]], [-1,0,1,2])
+            report = report_parallel.compare(runs)
+            for result in report["runs"]:
+                self.assertEqual((result["checked"],result["ungraded"]), (3*slots//2,3*slots//2))
+            for start in (0,2):
+                formal = [b for trial in runs[start:start+2] for b in trial["batches"] if b["repeat"]>=0]
+                self.assertEqual(len(formal),6)
+                for b in formal:
+                    self.assertEqual([r["name"] for r in b["rows"]],list(GROUPS[f"blend{slots}"]))
+                    self.assertTrue(all(r["ok"] is None and r["n"]==64 for r in b["rows"][1::2]))
+                    self.assertTrue(all(r["ok"] is True for r in b["rows"][::2]))
+                group = round(median(b["wall_s"] for b in formal),3)
+                invoice = round(median(b["rows"][0]["wall_ms"] for b in formal)/1000,3)
+                self.assertEqual((group,invoice),medians[start//2])
+
     def test_rc4_repeated_short_answers_keep_strict_punctuation_grading(self):
         trials = [json.loads((DATA/"rc4"/f"short-{n}.json").read_bytes()) for n in (1,2,4)]
         reports = report_parallel.compare(trials)["runs"]
