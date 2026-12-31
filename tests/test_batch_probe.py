@@ -36,6 +36,12 @@ class BatchProbeTest(unittest.TestCase):
                     self.assertLessEqual(max(sizes)-min(sizes), 1)
                     lengths = [a+b for a, b in zip(lengths, sizes, strict=True)]
             self.assertLessEqual(max(lengths), 2048)
+        for start in (4096, 8192):
+            first, *rest = probe.plan(4, 1, start)
+            self.assertEqual(first[-1], [start + 11*i for i in range(4)])
+            self.assertEqual(len(rest), len(probe.WIDTHS)*2)
+            with self.assertRaises(ValueError):
+                list(probe.plan(4, 1, start+1))
         for params in ((2, 0), (2, 12), (4, True), (3, 2)):
             with self.assertRaises(ValueError):
                 list(probe.plan(*params))

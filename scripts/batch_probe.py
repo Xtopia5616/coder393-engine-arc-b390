@@ -27,9 +27,10 @@ WIDTHS = (8, 14, 16, 17, 20, 24, 28, 31, 32, 33)
 LENGTH = 512
 
 
-def plan(slots, rounds):
+def plan(slots, rounds, length=LENGTH):
     check(type(slots) is int and slots in (2, 4) and type(rounds) is int and 1 <= rounds <= 11, "Unsupported batch schedule")
-    yield -2, 0, [LENGTH + 11*i for i in range(slots)]
+    check(length in (LENGTH, 4096, 8192), "Unsupported history length")
+    yield -2, 0, [length + 11*i for i in range(slots)]
     for t in range(-1, rounds):
         # Interleave to balance temperature and history length across widths.
         shift = (3*t) % len(WIDTHS)
@@ -64,7 +65,8 @@ def summarize(data):
     check(type(data["checkpoints"]) is int and data["checkpoints"] in (0, 6), "Incorrect checkpoint settings")
     check(all(type(data[k]) is bool for k in ("no_batch_gemm", "keep_idle")), "Bad options")
     validate_dispatch(data)
-    expected = list(plan(slots, rounds))
+    length = data.get("length", LENGTH)
+    expected = list(plan(slots, rounds, length))
     check(len(expected) == len(data["cases"]), "Missing scheduled batch")
     by_width = {n: [] for n in WIDTHS}
     lengths = [0]*slots
@@ -78,7 +80,7 @@ def summarize(data):
             resident.validate_row(r, False)
             check(r["prompt"] == size and r["cached"] == lengths[i], "History lost or slot swapped")
             lengths[i] += size
-            check(lengths[i] <= 2048, "Schedule outside the local attention window")
+            check(lengths[i] <= length+1536 and lengths[i] < data["ctx"], "Unexpected history growth")
             inputs[t, n, i] = r["input"]
             ranks[t, n, i] = r["top"]
         if t >= 0:
@@ -95,7 +97,8 @@ def compare(trials):
         inputs, ranks, times = summarize(data)
         if ref is None:
             ref = inputs, ranks, data
-        check(inputs == ref[0] and data["checkpoints"] == ref[2]["checkpoints"], "Input digest or schedule changed")
+        check(inputs == ref[0] and data["checkpoints"] == ref[2]["checkpoints"] and
+              data.get("length", LENGTH) == ref[2].get("length", LENGTH), "Input digest or schedule changed")
         rows = [(r, ref[1][k]) for k, r in ranks.items()]
         narrow = (14, 16)
         physical = sum(x["slot"] == y["slot"] for a, b in zip(data["cases"], ref[2]["cases"], strict=True)
@@ -125,7 +128,7 @@ def compare_peers(trials):
         inputs, scores, _ = summarize(d)
         slot = d.get("change_slot")
         check(slot is not None and inputs.keys() == base.keys(), "Unmatched schedules")
-        for k in ("files", "checkpoints", "keep_idle", "no_batch_gemm", "no_queue_reuse", "dense_kv", "pattern"):
+        for k in ("files", "checkpoints", "keep_idle", "no_batch_gemm", "no_queue_reuse", "dense_kv", "pattern", "length"):
             check(d.get(k) == ref.get(k), "Unmatched settings")
         check(all(r["slot"] == q["slot"] for b, a in zip(d["cases"], ref["cases"], strict=True)
                   for r, q in zip(b["rows"], a["rows"], strict=True)), "Physical slot changed")
@@ -188,7 +191,7 @@ def execute(a):
     run.validate_parallel(cmd)
     a.out.mkdir(parents=True, exist_ok=False)
     data = dict(profile="b390", runtime=run.runtime_version(cmd[0]), files=binary_id(Path(cmd[0])),
-                slots=a.slots, target="spellbreak", rounds=a.rounds, keep_idle=a.keep_idle,
+                slots=a.slots, target="spellbreak", length=a.length, rounds=a.rounds, keep_idle=a.keep_idle,
                 no_batch_gemm=a.no_batch_gemm, checkpoints=a.checkpoints, dense_kv=a.dense_kv,
                 no_queue_reuse=a.no_queue_reuse, change_slot=a.change_slot, pattern=a.pattern,
                 cases=[], complete=False)
@@ -201,15 +204,15 @@ def execute(a):
     save()
     try:
         with service(cmd, env, a.out/"server.log", data) as (_, base):
-            histories = [resident.history(base, LENGTH, i) for i in range(a.slots)]
+            histories = [resident.history(base, a.length, i) for i in range(a.slots)]
             if a.change_slot is not None:
                 h = histories[a.change_slot]
                 h[64:256] = reversed(h[64:256])
             blocks = list(suffixes(base, a.slots, a.pattern))
-            for turn, n, widths in plan(a.slots, a.rounds):
+            for turn, n, widths in plan(a.slots, a.rounds, a.length):
                 if n:
                     for i, history in enumerate(histories):
-                        offset = len(history) - LENGTH - 11*i
+                        offset = len(history) - a.length - 11*i
                         history.extend(blocks[i][offset:offset+widths[i]])
                 ms, rows = sample(base, histories)
                 data["cases"].append(dict(turn=turn, width=n, ms=ms, rows=rows))
@@ -241,6 +244,7 @@ def main():
     p.add_argument("--dense-kv", action="store_true", help="use the earlier dense attention path")
     p.add_argument("--no-queue-reuse", action="store_true", help="immediately save other idle slots")
     p.add_argument("--slots", type=int, choices=(2, 4), default=4)
+    p.add_argument("--length", type=int, choices=(LENGTH, 4096, 8192), default=LENGTH)
     p.add_argument("--rounds", type=int, choices=range(1, 12), default=9)
     p.add_argument("--checkpoints", type=int, choices=(0, 6), default=0,
                    help="zero to keep the requested dispatch width, six to measure the launcher settings")
