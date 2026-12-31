@@ -17,6 +17,19 @@ def attention():
 
 
 class Shaders(unittest.TestCase):
+    def test_spirv_representation(self):
+        parse = runpy.run_path(str(BASE / "gemm/hash_spirv.py"))["modules"]
+        header = (b"static const uint32_t spv_a[5] = {0x07230203u,0x00010600u,"
+                  b"0x00000000u,0x00000001u,0x00000000u};")
+        expected = parse(header)["spv_a"]
+        spaced = header.replace(b",", b", \n    ").replace(b"};", b",\n};")
+        self.assertEqual(parse(spaced)["spv_a"], expected)
+        self.assertNotEqual(parse(spaced.replace(b"00000001", b"00000002"))["spv_a"], expected)
+        for raw in (b"", header*2, header.replace(b"[5]", b"[7]"),
+                    header.replace(b"0x07", b"0x17"), header.replace(b"0x00", b"0xX0")):
+            with self.assertRaises(ValueError):
+                parse(raw)
+
     def test_q4(self):
         d = q4()
         self.assertEqual(scores(d), {

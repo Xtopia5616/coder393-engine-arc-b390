@@ -14,6 +14,8 @@ def verify(d):
         raise ValueError("Wrong device or workload")
     if len(d["variants"]) != 11 or set(d["modules"]) != (set(d["variants"]) | controls):
         raise ValueError("Incomplete pipeline set")
+    if d.get("module_format") != "sha256-spirv-le32":
+        raise ValueError("Unspecified module representation")
     if not all(re.fullmatch(r"[0-9a-f]{64}", value) for value in d["modules"].values()):
         raise ValueError("Bad module hash")
     expected = {("synthetic", v) for v in (True, False)}
