@@ -85,11 +85,21 @@ def check(flag, message):
         raise ValueError(message)
 
 
+def cache_pack_mode(env, mode):
+    if mode == "off":
+        env["CODER_B390_NO_CACHE_PACK"] = "1"
+    elif mode == "audit":
+        env["CODER_B390_CACHE_AUDIT"] = "1"
+    else:
+        check(mode == "auto", "Invalid RAM cache comparison mode")
+
+
 def parallel_dispatch(log):
     """Read engine markers only. The resulting benchmark file contains no prompt text."""
     packed = False
     batches = tokens = mixed = 0
     trims = removed = released = evicted = 0
+    pack = dict(events=0, points=0, bytes=0, audited=0, restored=0, pack_us=0, unpack_us=0)
     by_slot = {}
     cache = None
     with log.open("r", encoding="utf8", errors="replace") as trace:
@@ -99,6 +109,22 @@ def parallel_dispatch(log):
             elif "B390 mixed prompt prefix=" in line:
                 # Graph reuse can serve more than one batch per construction.
                 mixed += 1
+            elif "B390 RAM checkpoint audit failed" in line or "invalid B390 RAM checkpoint layout" in line:
+                raise ValueError("RAM checkpoint validation failed")
+            elif "B390 cache pack points=" in line:
+                m = re.search(r"B390 cache pack points=(\d+) bytes=(\d+) audit=([01]) us=(\d+)", line)
+                if m:
+                    points, saved, audited, us = map(int, m.groups())
+                    pack["events"] += 1
+                    pack["points"] += points
+                    pack["bytes"] += saved
+                    pack["audited"] += points*audited
+                    pack["pack_us"] += us
+            elif "B390 cache unpack points=" in line:
+                m = re.search(r"B390 cache unpack points=(\d+) us=(\d+)", line)
+                if m:
+                    pack["restored"] += int(m[1])
+                    pack["unpack_us"] += int(m[2])
             elif "B390 cache trim points=" in line:
                 m = re.search(r"B390 cache trim points=(\d+) bytes=(\d+)", line)
                 if m:
@@ -125,8 +151,10 @@ def parallel_dispatch(log):
                   deferred_by_slot=by_slot)
     if cache is not None:
         result["prompt_cache"] = cache
-    if cache is not None or trims or evicted:
+    if cache is not None or trims or evicted or pack["events"] or pack["restored"]:
         result["cache_evictions"] = evicted
+    if pack["events"] or pack["restored"]:
+        result["cache_pack"] = pack
     if trims:
         result["cache_trim"] = dict(events=trims, points=removed, bytes=released)
     return result

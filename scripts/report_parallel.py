@@ -151,7 +151,7 @@ def display_p95(value):
 def cache_activity(data):
     """Count released snapshot references separately from full prompt evictions."""
     trace = data.get("dispatch", {})
-    if "cache_evictions" not in trace and "cache_trim" not in trace:
+    if not {"cache_evictions", "cache_trim", "cache_pack"}.intersection(trace):
         return None
     evictions = trace.get("cache_evictions")
     require(type(evictions) is int and evictions >= 0, "Invalid eviction count")
@@ -161,8 +161,20 @@ def cache_activity(data):
     if "cache_trim" in trace:
         require(0 < trim["events"] <= trim["points"] <= trim["bytes"] and not data.get("no_cache_trim") and
                 not data.get("keep_checkpoints"), "Unexpected checkpoint removal")
-    return dict(evicted=evictions, trimmed_points=trim["points"], trimmed_bytes=trim["bytes"],
-                trim_events=trim["events"])
+    result = dict(evicted=evictions, trimmed_points=trim["points"], trimmed_bytes=trim["bytes"],
+                  trim_events=trim["events"])
+    mode = data.get("cache_pack", "auto")
+    require(mode in ("auto", "off", "audit"), "Invalid cache mode")
+    if "cache_pack" in trace:
+        pack = trace["cache_pack"]
+        keys = ("events", "points", "bytes", "audited", "restored", "pack_us", "unpack_us")
+        require(isinstance(pack, dict) and all(type(pack.get(k)) is int and pack[k] >= 0 for k in keys),
+                "Invalid cache pack statistics")
+        require(mode != "off" and not data.get("keep_checkpoints") and not trim["points"] and
+                0 < pack["events"] <= pack["points"] <= pack["bytes"] and pack["restored"] <= pack["points"] and
+                pack["audited"] == (pack["points"] if mode == "audit" else 0), "Unexpected RAM encoding")
+        result["pack"] = dict(pack)
+    return result
 
 
 def compare(runs):
@@ -285,8 +297,15 @@ def render(report):
               f'{run["ungraded"]} ungraded, warm-up failures {warm} {checks}'.rstrip())
         if "cache_activity" in run:
             row = run["cache_activity"]
-            print(f'  + evicted {row["evicted"]} prompts, dropped {row["trimmed_points"]} checkpoint references '
-                  f'({row["trimmed_bytes"] / 1048576:.1f} MiB of cache accounting)')
+            print(f'  + evicted {row["evicted"]} prompts')
+            if row["trimmed_points"]:
+                print(f'  + dropped {row["trimmed_points"]} checkpoint references '
+                      f'({row["trimmed_bytes"] / 1048576:.1f} MiB of cache accounting)')
+            if "pack" in row:
+                s = row["pack"]
+                print(f'  + packed {s["points"]} checkpoints, restored {s["restored"]}, audited {s["audited"]}, '
+                      f'{s["bytes"]/1048576:.1f} MiB saved cumulatively, '
+                      f'{s["pack_us"]/1000:.1f} ms encoding, {s["unpack_us"]/1000:.1f} ms decoding')
         if "fold" in run:
             row = run["fold"]
             print(f'  + restored {row["restored"]}/{run["slots"]}, cached {row["cached"]}/{row["common"]} shared '

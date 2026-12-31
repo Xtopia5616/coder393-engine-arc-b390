@@ -16,7 +16,8 @@ from urllib.request import build_opener, ProxyHandler, Request
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from launcher import run
-from scripts.compare import binary_id, check, check_idle, clock, digest, measure, payload_for, save_report, service
+from scripts.compare import (binary_id, cache_pack_mode, check, check_idle, clock, digest, measure,
+                             payload_for, save_report, service)
 from scripts.workloads import tasks, correct
 from scripts.probe_slots import probe, prefix_probe, growth_probe, fold_probe, post, together, validate
 from scripts.peer_isolation import probe as probe_peers
@@ -348,8 +349,7 @@ def params(args, port):
         env["CODER_B390_KEEP_SIBLINGS"] = "1"
     if args.keep_checkpoints:
         env["CODER_B390_KEEP_CHECKPOINTS"] = "1"
-    if args.no_cache_trim:
-        env["CODER_B390_NO_CACHE_TRIM"] = "1"
+    cache_pack_mode(env, args.cache_pack)
     if args.separate_turns:
         env["CODER_V51_COMPACT_TURNS"] = "0"
     if args.couple_copy:
@@ -414,7 +414,7 @@ def execute(args):
                 checkpoints=int(cmd[cmd.index("--ctx-checkpoints")+1]),
                 keep_idle="--no-cache-idle-slots" in cmd, keep_siblings=args.keep_siblings,
                 keep_checkpoints=args.keep_checkpoints, separate_turns=args.separate_turns,
-                no_cache_trim=args.no_cache_trim, couple_copy=args.couple_copy,
+                cache_pack=args.cache_pack, couple_copy=args.couple_copy,
                 evict_system=args.evict_system,
                 qmax=args.qmax, reference_attention=args.reference_attention, dense=args.dense, share=args.share,
                 compact_prefill="CODER_B390_PREFILL_ROWS" in env, cold_tail="CODER_B390_COLD_TAIL" in env,
@@ -504,7 +504,8 @@ def parser():
     p.add_argument("--keep-idle", action="store_true", help="keep idle slots in unified KV between calls")
     p.add_argument("--keep-siblings", action="store_true", help="keep similar prompts as separate RAM entries")
     p.add_argument("--keep-checkpoints", action="store_true", help="keep all checkpoints in RAM snapshots")
-    p.add_argument("--no-cache-trim", action="store_true", help="skip pressure-based trimming only")
+    p.add_argument("--cache-pack", choices=("auto", "off", "audit"), default="auto",
+                   help="benchmark the normal policy, disable packing or check every encoded checkpoint byte")
     p.add_argument("--separate-turns", action="store_true", help="keep the final checkpoint split for short suffixes")
     p.add_argument("--fixed", type=int, choices=range(1, 16), help="disable adaptive policy, fixed draft length")
     p.add_argument("--trace", action="store_true")

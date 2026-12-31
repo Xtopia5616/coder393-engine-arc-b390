@@ -17,6 +17,45 @@ from scripts import compare, probe_slots, report_parallel, disk_reuse, peer_isol
 
 
 class PeerTest(unittest.TestCase):
+    def test_failed_roundtrip_is_not_reported_as_an_ordinary_miss(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root)/"server.log"
+            for failure in ["B390 RAM checkpoint audit failed", "invalid B390 RAM checkpoint layout"]:
+                path.write_text("srv alloc: " + failure)
+                with self.assertRaisesRegex(ValueError, "checkpoint validation"):
+                    compare.parallel_dispatch(path)
+
+    def test_lossless_snapshot_accounting(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root)/"server.log"
+            path.write_text("srv alloc: B390 cache pack points=2 bytes=200 audit=1 us=80\n"
+                            "srv alloc: B390 cache pack points=3 bytes=500 audit=1 us=100\n"
+                            "srv load: B390 cache unpack points=2 us=41\n"
+                            "srv load: B390 cache unpack points=1 us=23\n"
+                            "srv alloc: B390 cache pack points=unavailable\n")
+            trace = compare.parallel_dispatch(path)
+        stats = dict(events=2, points=5, bytes=700, audited=5, restored=3, pack_us=180, unpack_us=64)
+        self.assertEqual(trace["cache_pack"], stats)
+        data = dict(cache_pack="audit", dispatch=trace)
+        self.assertEqual(report_parallel.cache_activity(data)["pack"], stats)
+        for change in [dict(cache_pack="off"), dict(cache_pack="auto"), dict(keep_checkpoints=True)]:
+            with self.assertRaises(ValueError):
+                report_parallel.cache_activity(dict(data, **change))
+        for change in [dict(events=6), dict(restored=6), dict(audited=4), dict(bytes=-1),
+                       dict(points=None), dict(pack_us=False), dict(unpack_us=-1)]:
+            with self.assertRaises(ValueError):
+                t = dict(trace, cache_pack=dict(stats, **change))
+                report_parallel.cache_activity(dict(data, dispatch=t))
+
+    def test_cache_pack_override(self):
+        args = ["--out", "unused", "--slots", "4", "--cache-ram", "512"]
+        parsed = bench.parser().parse_args
+        cmd, env = bench.params(parsed(args), 8765)
+        for mode, key in [("off", "CODER_B390_NO_CACHE_PACK"), ("audit", "CODER_B390_CACHE_AUDIT")]:
+            changed, flags = bench.params(parsed(args + ["--cache-pack", mode]), 8765)
+            self.assertEqual(changed, cmd)
+            self.assertEqual(flags, {**env, key: "1"})
+
     def test_pressure_statistics_count_cache_references_only(self):
         with tempfile.TemporaryDirectory() as root:
             path = Path(root)/"server.log"
@@ -38,15 +77,6 @@ class PeerTest(unittest.TestCase):
             self.assertIsNone(report_parallel.cache_activity({"dispatch": {}}))
             with self.assertRaises(ValueError):
                 report_parallel.cache_activity({"dispatch": {"cache_evictions": -1}})
-
-    def test_pressure_control_keeps_other_cache_settings(self):
-        options = ["--out", "unused", "--slots", "4", "--cache-ram", "512"]
-        parsed = bench.parser().parse_args
-        cmd, env = bench.params(parsed(options), 8765)
-        self.assertNotIn("CODER_B390_NO_CACHE_TRIM", env)
-        changed, disabled = bench.params(parsed(options + ["--no-cache-trim"]), 8765)
-        self.assertEqual(changed, cmd)
-        self.assertEqual(disabled, dict(env, CODER_B390_NO_CACHE_TRIM="1"))
 
     def test_cancelled_draft_must_be_cold_then_cache_normally(self):
         trace = "slot release: id  0 | task 9 | stop processing: n_tokens = 1536, truncated = 0"

@@ -13,7 +13,7 @@ sys.path.insert(0, str(ROOT))
 from launcher import run
 from scripts import resident
 from scripts.report_parallel import cache_activity
-from scripts.compare import binary_id, check, check_idle, save_report, service
+from scripts.compare import binary_id, cache_pack_mode, check, check_idle, save_report, service
 from scripts.probe_slots import post, together
 
 LENGTHS = (4096, 8192, 16384)
@@ -148,15 +148,14 @@ def execute(a):
         port = sock.getsockname()[1]
     cmd, env = run.command(port=port, server=a.server, slots=a.slots, context=131072, spellbreak=True,
                            cache_ram=a.cache_ram)
-    if a.no_cache_trim:
-        env["CODER_B390_NO_CACHE_TRIM"] = "1"
+    cache_pack_mode(env, a.cache_pack)
     run.validate_files(cmd, full=True)
     run.validate_parallel(cmd)
     a.out.mkdir(parents=True, exist_ok=False)
     data = dict(profile="b390", runtime=run.runtime_version(cmd[0]), files=binary_id(Path(cmd[0])),
                 slots=a.slots, target="spellbreak", length=a.length, groups=a.groups, rounds=a.rounds,
-                cache_ram_mib=int(cmd[cmd.index("--cache-ram")+1]), no_cache_trim=a.no_cache_trim,
-                edit_tail=a.edit_tail, cases=[], complete=False)
+                cache_ram_mib=int(cmd[cmd.index("--cache-ram")+1]),
+                edit_tail=a.edit_tail, cache_pack=a.cache_pack, cases=[], complete=False)
     if a.joint:
         data.update(joint=True, change_slot=a.change_slot)
     if a.gpu_memory:
@@ -204,7 +203,8 @@ def main():
     p.add_argument("--edit-tail", type=int, choices=EDITS, default=0,
                    help="change one token this far from the end on each visit")
     p.add_argument("--cache-ram", type=int, choices=run.CACHE_RAM_MIB, default=run.CACHE_RAM_MIB[-1])
-    p.add_argument("--no-cache-trim", action="store_true", help="compare ordinary LRU eviction on the same build")
+    p.add_argument("--cache-pack", choices=("auto", "off", "audit"), default="auto",
+                   help="benchmark the normal policy, disable packing or check every encoded checkpoint byte")
     p.add_argument("--server", type=Path)
     p.add_argument("--gpu-memory", action="store_true")
     a = p.parse_args()

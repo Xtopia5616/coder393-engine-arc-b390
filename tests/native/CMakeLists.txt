@@ -25,6 +25,13 @@ if(B390_SPV)
   endforeach()
 endif()
 
+add_executable(test_cache_pack cache_pack.cpp)
+target_compile_features(test_cache_pack PRIVATE cxx_std_17)
+target_include_directories(test_cache_pack PRIVATE "${ENGINE}/tools/server")
+foreach(test IN ITEMS roundtrip fragmented corrupt snapshots bypass)
+  add_test(NAME cache_pack_${test} COMMAND test_cache_pack "${test}")
+endforeach()
+
 add_executable(test_prefill prefill.cpp)
 target_compile_features(test_prefill PRIVATE cxx_std_17)
 target_include_directories(test_prefill PRIVATE "${ENGINE}/ggml/include" "${ENGINE}/tools/server")
