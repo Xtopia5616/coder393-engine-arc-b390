@@ -1,0 +1,31 @@
+--- a/benchmarks/b390-parallel/turns/gated_tail.py
++++ b/benchmarks/b390-parallel/turns/gated_tail.py
+@@ -131,5 +131,5 @@
+             for i, q in enumerate(qs):
+                 q["logit_bias"] = [[data["forced_ids"][i], 250.0]]
+-        if a.mode == "mixed":
++        if a.mode == "mixed" and (not a.ordered or group != "initial"):
+             start = time.perf_counter()
+             replies = together(base, qs)
+@@ -161,5 +161,5 @@
+     if a.threshold:
+         env["CODER_B390_TRY_DRAFT_TAIL"] = str(a.threshold)
+-    if a.mode != "mixed":
++    if a.mode != "mixed" or a.retain:
+         cmd.append("--no-cache-idle-slots")
+     run.validate_files(cmd, full=True)
+@@ -168,5 +168,6 @@
+     d = dict(profile="b390", runtime=run.runtime_version(cmd[0]), files=binary_id(Path(cmd[0])),
+              slots=a.slots, target="spellbreak", mode=a.mode, rounds=a.rounds, length=a.length,
+-             threshold=a.threshold, forced_ids=[], complete=False, cases=[])
++             threshold=a.threshold, ordered=a.ordered, retain=a.retain,
++             forced_ids=[], complete=False, cases=[])
+     if a.gpu_memory:
+         d["gpu_process"] = {}
+@@ -200,4 +201,6 @@
+     p.add_argument("--threshold", type=int, choices=(0,2,3,4,5), default=0)
+     p.add_argument("--slots", type=int, choices=(2,4), default=2)
++    p.add_argument("--ordered", action="store_true", help="Admit the initial histories in one request")
++    p.add_argument("--retain", action="store_true", help="Keep idle slots instead of moving their histories")
+     args = p.parse_args()
+     if args.compare:
