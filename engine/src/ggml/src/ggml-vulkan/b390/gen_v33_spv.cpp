@@ -170,6 +170,12 @@ void main() {
     emit(out, "spv_cmi8_64x32", comp(hdr + cm_i8, "cmi8_64x32", {
         {"BM","64"},{"BN","32"},{"WG_SIZE","128"},{"WM","16"},{"WN","16"},{"BK_STEP","4"},{"DBUF","1"},{"MAGIC","0"},{"SPAD","0"}
     }));
+    emit(out, "spv_b390_cmi8_32x16", comp(hdr + cm_i8, "b390_cmi8_32x16", {
+        {"BM","32"},{"BN","16"},{"WG_SIZE","64"},{"WM","8"},{"WN","16"},{"BK_STEP","1"},{"DBUF","1"},{"MAGIC","0"},{"SPAD","0"}
+    }));
+    emit(out, "spv_b390_cmi8_32x32", comp(hdr + cm_i8, "b390_cmi8_32x32", {
+        {"BM","32"},{"BN","32"},{"WG_SIZE","64"},{"WM","16"},{"WN","16"},{"BK_STEP","1"},{"DBUF","1"},{"MAGIC","0"},{"SPAD","0"}
+    }));
     emit(out, "spv_cmi8_128x64", comp(hdr + cm_i8, "cmi8_128x64", {
         {"BM","128"},{"BN","64"},{"WG_SIZE","256"},{"WM","32"},{"WN","16"},{"BK_STEP","2"},{"DBUF","1"},{"MAGIC","0"},{"SPAD","0"}
     }));
@@ -247,6 +253,12 @@ void main() {
     // Q3_K: INT8 XMX (mode 2) & FP16 f32acc XMX (mode 1)
     emit(out, "spv_q3k_cmi8_64x16",  comp(hdr_kq + q3k_cmv2, "q3k_cmi8_64x16",  {{"BM","64"},{"BN","16"},{"WG_SIZE","128"},{"WM","8"},{"WN","16"},{"BK_SUB","4"}}));
     emit(out, "spv_q3k_cmi8_128x32", comp(hdr_kq + q3k_cmv2, "q3k_cmi8_128x32", {{"BM","128"},{"BN","32"},{"WG_SIZE","256"},{"WM","16"},{"WN","16"},{"BK_SUB","4"}}));
+    emit(out, "spv_b390_q3k_cmi8_64x16", comp(hdr_kq + q3k_cmv2, "b390_q3k_cmi8_64x16", {
+        {"BM","64"},{"BN","16"},{"WG_SIZE","128"},{"WM","8"},{"WN","16"},{"BK_SUB","4"},{"B390_SCALE_PAIRS","1"}
+    }));
+    emit(out, "spv_b390_q3k_cmi8_64x32", comp(hdr_kq + q3k_cmv2, "b390_q3k_cmi8_64x32", {
+        {"BM","64"},{"BN","32"},{"WG_SIZE","256"},{"WM","8"},{"WN","16"},{"BK_SUB","4"},{"B390_SCALE_PAIRS","1"}
+    }));
     emit(out, "spv_q3k_cmi8_128x64", comp(hdr_kq + q3k_cmv2, "q3k_cmi8_128x64", {{"BM","128"},{"BN","64"},{"WG_SIZE","256"},{"WM","32"},{"WN","16"},{"BK_SUB","4"}}));
     emit(out, "spv_q3k_cmi8_128x128",comp(hdr_kq + q3k_cmi8, "q3k_cmi8_128x128",{{"BM","128"},{"BN","128"},{"WG_SIZE","256"},{"WM","32"},{"WN","32"},{"BK_STEP","1"},{"DBUF","1"},{"PRE_SCALED","1"}}));
     emit(out, "spv_q3k_cmf_128x16",  comp(hdr_kq + q3k_cmf,  "q3k_cmf_128x16",  {{"BM","128"},{"BN","16"},{"WG_SIZE","256"},{"WM","8"},{"WN","16"}}));

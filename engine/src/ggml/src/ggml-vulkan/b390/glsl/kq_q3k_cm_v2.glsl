@@ -24,11 +24,28 @@ shared float buf_a_d[BM];          // ONE scale per full 256-elem superblock!
 shared uvec4 buf_b_q[BN * (BPITCH / 4u)];
 shared float buf_b_d[BN * BK_SUB];
 
+#ifdef B390_SCALE_PAIRS
+uint mul_i8_packed(uint q, int sc) {
+    // q holds four 3-bit unsigned codes, sc is in [-32,31].
+    // Multiply two byte lanes at a time. Every 16-bit lane of a
+    // product after bias is 256 + (code-4)*sc, in [132,384].
+    // No carry crosses the 16-bit lanes. The low byte is the signed product.
+    const uint pairs = 0x00ff00ffu;
+    uint bias = uint(256 - 4 * sc) * 0x00010001u;
+    uint lo = (q & pairs) * uint(sc) + bias;
+    uint hi = ((q >> 8) & pairs) * uint(sc) + bias;
+    uint result = (lo & pairs) | ((hi & pairs) << 8);
+    // Only -4 * -32 needs saturation, from 128 down to 127.
+    uint over = ~(q | (q >> 1) | (q >> 2)) & 0x01010101u;
+    return result - (sc == -32 ? over : 0u);
+}
+#else
 uint mul_i8_packed(uint q_u32, int sc) {
     ivec4 q = ivec4(unpack8(int(q_u32)));
     ivec4 v = clamp(q * sc, ivec4(-127), ivec4(127));
     return (uint(v.x) & 255u) | ((uint(v.y) & 255u) << 8) | ((uint(v.z) & 255u) << 16) | ((uint(v.w) & 255u) << 24);
 }
+#endif
 
 void main() {
     uint tid = gl_LocalInvocationID.x;
@@ -99,7 +116,9 @@ void main() {
                 [[unroll]] for (uint j = 0u; j < 4u; ++j) {
                     uint hm_bit = j + g * 4u;
                     uint v = ((qs >> (j * 2u)) & 0x03030303u) | (((hm >> hm_bit) & 0x01010101u) << 2);
+#ifndef B390_SCALE_PAIRS
                     v = ((v | 0x80808080u) - 0x04040404u) ^ 0x80808080u;
+#endif
                     uint sc_src = (j < 2u) ? sc_lo4 : sc_hi4;
                     uint sc_idx = (j & 1u) * 2u + is_half;
                     int sc = int((sc_src >> (sc_idx * 8u)) & 255u) - 32;

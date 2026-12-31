@@ -65,6 +65,7 @@ public:
             v13.pNext = &v12;
             v12.shaderFloat16 = true;
             v12.shaderInt8 = true;
+            v12.storageBuffer8BitAccess = true;
             v12.vulkanMemoryModel = true;
             v12.pNext = &coop;
             coop.cooperativeMatrix = true;

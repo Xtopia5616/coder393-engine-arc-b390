@@ -7,6 +7,8 @@
 //   4         : Zero-sync direct-F32 (fp32v for N=1..6, cmf16_64x16 for N=7..16, cmf16_64x32 for N=17..32)
 #include "v33_spv.h"
 #include <mutex>
+#include <cstdlib>
+#include <cstring>
 
 namespace iq_v33 {
 struct push_t { uint32_t M, N, K, bscale_off; };
@@ -21,6 +23,7 @@ struct pipes_t {
     vk_pipeline cmf16_32;
     vk_pipeline dp4av[8];   // 1..7
     vk_pipeline dp4am_8;
+    bool batch_gemm = false;
     vk_pipeline cmi8_16;
     vk_pipeline cmi8_32;
     vk_pipeline cmi8_64;
@@ -30,6 +33,8 @@ struct pipes_t {
     vk_pipeline q3k_dp4av_r4[7]; // 4..6 for huge M=202048 draft LM head
     vk_pipeline q4k_dp4av_7;
     vk_pipeline q3k_cmi8_16, q3k_cmi8_32, q3k_cmi8_64, q3k_cmi8_128;
+    vk_pipeline q3k_batch_16;
+    vk_pipeline q3k_batch_32;
     vk_pipeline q3k_cmf_16, q3k_cmf_32, q3k_cmf_64;
     vk_pipeline q4k_cmf_16, q4k_cmf_32, q4k_cmf_64;
     vk_pipeline q5k_cmi8_16, q5k_cmi8_32, q5k_cmi8_64;
@@ -98,8 +103,21 @@ static pipes_t & get_pipes(vk_device &dev) {
     up->dp4av[6] = mk(dev, "v33_dp4av_6",    spv_dp4av_n6,   sizeof(spv_dp4av_n6),   4);
     up->dp4av[7] = mk(dev, "v33_dp4av_7",    spv_dp4av_n7,   sizeof(spv_dp4av_n7),   4);
     up->dp4am_8  = mk(dev, "v33_dp4am_8",    spv_dp4am_16x8, sizeof(spv_dp4am_16x8), 4);
-    up->cmi8_16  = mk(dev, "v33_cmi8_16",    spv_cmi8_64x16, sizeof(spv_cmi8_64x16), 4);
-    up->cmi8_32  = mk(dev, "v33_cmi8_32",    spv_cmi8_64x32, sizeof(spv_cmi8_64x32), 4);
+    // Only change validated feed-forward shapes for the B390 parallel profile.
+    const char * slots = std::getenv("CODER_B390_PARALLEL");
+    const char * rows  = std::getenv("CODER_B390_PREFILL_ROWS");
+    up->batch_gemm = mode() == 2 && rows && std::strcmp(rows, "1") == 0 && slots &&
+        (std::strcmp(slots, "2") == 0 || std::strcmp(slots, "4") == 0) && !std::getenv("CODER_B390_NO_BATCH_GEMM");
+    if (up->batch_gemm) {
+        up->cmi8_16 = mk(dev, "b390_cmi8_16", spv_b390_cmi8_32x16, sizeof(spv_b390_cmi8_32x16), 4);
+    } else {
+        up->cmi8_16  = mk(dev, "v33_cmi8_16",    spv_cmi8_64x16, sizeof(spv_cmi8_64x16), 4);
+    }
+    if (up->batch_gemm) {
+        up->cmi8_32 = mk(dev, "b390_cmi8_32", spv_b390_cmi8_32x32, sizeof(spv_b390_cmi8_32x32), 4);
+    } else {
+        up->cmi8_32  = mk(dev, "v33_cmi8_32",    spv_cmi8_64x32, sizeof(spv_cmi8_64x32), 4);
+    }
     up->cmi8_64  = mk(dev, "v33_cmi8_64",    spv_cmi8_128x64,sizeof(spv_cmi8_128x64),4);
     up->cmi8_128 = mk(dev, "v33_cmi8_128",   spv_cmi8_128x128,sizeof(spv_cmi8_128x128),4);
     up->q3k_dp4av[1] = mk(dev, "v33_q3k_dp4av_1", spv_q3k_dp4av_n1, sizeof(spv_q3k_dp4av_n1), 4);
@@ -114,6 +132,10 @@ static pipes_t & get_pipes(vk_device &dev) {
     up->q3k_dp4av_r4[5] = mk(dev, "v33_q3k_dp4av_r4_5", spv_q3k_dp4av_r4_n5, sizeof(spv_q3k_dp4av_r4_n5), 4);
     up->q3k_dp4av_r4[6] = mk(dev, "v33_q3k_dp4av_r4_6", spv_q3k_dp4av_r4_n6, sizeof(spv_q3k_dp4av_r4_n6), 4);
     up->q4k_dp4av_7  = mk(dev, "v33_q4k_dp4av_7", spv_q4k_dp4av_n7, sizeof(spv_q4k_dp4av_n7), 4);
+    if (up->batch_gemm && kq_mode() == 2) {
+        up->q3k_batch_16 = mk(dev, "b390_q3k_cmi8_16", spv_b390_q3k_cmi8_64x16, sizeof(spv_b390_q3k_cmi8_64x16), 4);
+        up->q3k_batch_32 = mk(dev, "b390_q3k_cmi8_32", spv_b390_q3k_cmi8_64x32, sizeof(spv_b390_q3k_cmi8_64x32), 4);
+    }
     up->q3k_cmi8_16  = mk(dev, "v33_q3k_cmi8_16",  spv_q3k_cmi8_64x16,  sizeof(spv_q3k_cmi8_64x16),  4);
     up->q3k_cmi8_32  = mk(dev, "v33_q3k_cmi8_32",  spv_q3k_cmi8_128x32, sizeof(spv_q3k_cmi8_128x32), 4);
     up->q3k_cmi8_64  = mk(dev, "v33_q3k_cmi8_64",  spv_q3k_cmi8_128x64, sizeof(spv_q3k_cmi8_128x64), 4);
@@ -215,8 +237,22 @@ static bool dispatch(ggml_backend_vk_context *ctx, vk_context &subctx,
     } else {
         if (N <= 7) { p = ps.dp4av[N]; gx = M / 4u; }
         else if (N == 8) { p = ps.dp4am_8; gx = M / 16u; }
-        else if (N <= 16) { p = ps.cmi8_16; gx = M / 64u; }
-        else if (N <= 32) { p = ps.cmi8_32; gx = M / 64u; }
+        else if (N <= 16) {
+            p = ps.cmi8_16;
+            gx = M / (ps.batch_gemm ? 32u : 64u);
+            static std::atomic_flag seen = ATOMIC_FLAG_INIT;
+            if (ps.batch_gemm && !seen.test_and_set(std::memory_order_relaxed)) {
+                GGML_LOG_INFO("B390 batch GEMM %s n=%u\n", p->name.c_str(), N);
+            }
+        }
+        else if (N <= 32) {
+            p = ps.cmi8_32;
+            gx = M / (ps.batch_gemm ? 32u : 64u);
+            static std::atomic_flag seen = ATOMIC_FLAG_INIT;
+            if (ps.batch_gemm && !seen.test_and_set(std::memory_order_relaxed)) {
+                GGML_LOG_INFO("B390 batch GEMM %s n=%u\n", p->name.c_str(), N);
+            }
+        }
         else if (N <= 64) { p = ps.cmi8_64; gx = M / 128u; }
         else { p = ps.cmi8_128; gx = M / 128u; }
     }
@@ -372,6 +408,20 @@ static bool dispatch_kq(ggml_backend_vk_context *ctx, vk_context &subctx,
             if (N <= 16) { p = ps.q3k_cmf_16; gx = M / 128u; }
             else if (N <= 32) { p = ps.q3k_cmf_32; gx = M / 64u; }
             else { p = ps.q3k_cmf_64; gx = M / 64u; }
+        } else if (ps.q3k_batch_16 && K == 19968 && M == 6656 && N > 8 && N <= 16) {
+            p = ps.q3k_batch_16;
+            gx = M / 64u;
+            static std::atomic_flag seen = ATOMIC_FLAG_INIT;
+            if (!seen.test_and_set(std::memory_order_relaxed)) {
+                GGML_LOG_INFO("B390 batch GEMM %s n=%u\n", p->name.c_str(), N);
+            }
+        } else if (ps.q3k_batch_32 && K == 19968 && M == 6656 && N > 16 && N <= 32) {
+            p = ps.q3k_batch_32;
+            gx = M / 64u;
+            static std::atomic_flag seen = ATOMIC_FLAG_INIT;
+            if (!seen.test_and_set(std::memory_order_relaxed)) {
+                GGML_LOG_INFO("B390 batch GEMM %s n=%u\n", p->name.c_str(), N);
+            }
         } else {
             if (N <= 16) { p = ps.q3k_cmi8_16; gx = M / 64u; }
             else if (N <= 32) { p = ps.q3k_cmi8_32; gx = M / 128u; }
