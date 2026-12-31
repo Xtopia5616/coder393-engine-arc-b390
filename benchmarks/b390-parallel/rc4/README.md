@@ -201,3 +201,24 @@ python -B scripts/warm_peers.py --slots 4 --length 9216 --out bench-runs/warm-lo
 `--cap` 只对多个槽一起产生草稿时的共用宽度起作用，仍受剩余预算限制。固定 4 也会关闭共用宽度为 4 时的独立长复制，因此与固定 6 的差距不能单独归因于草稿长度。`--qmax` 设置多槽 Vulkan 解码路径的最大查询数。默认值保持自适应和 16。
 
 有一次账单改写把三个 `if …: continue` 合为一个短路或条件。原始回答摘要与[回归测试重建的文本](../../../tests/test_b390_parallel_data.py)一致。依旧按语法树不一致计失败。不同设置的开放续写长度可能不同，每种组合只启动一次，不能将各列最快时间拼成一个预期结果。
+
+## 单行首词与缓存布局
+
+普通单行补全会在生成第一词时排除控制标记 `<|eom|>`，查询原始概率时这个步骤默认停用。`--first-scores line-long` 先用当前模型的分词器确认该标记只占一个词元，再在诊断请求中显式排除这一项。保留前 6 个采样前候选，核对实际选中的词元与排除控制标记后排名第一的候选一致。`gap` 为余下前两名的对数概率之差。诊断只预测一个词元，不加换行停止词。随后按原有请求、停止词和判据执行整段补全。下表左列仅统计 `key2`，正式评分仍覆盖 `long` 和 `follow` 的全部 4 个问题，各 3 轮。
+
+| 配置 | 下一词元为换行 | 诊断时命中的词元范围 | 正式整段通过 |
+|---|---:|---:|---:|
+| [单槽](exclude-solo.json) | 0 / 3 | 9500 | 12 / 12 |
+| [单槽关闭按行索引](exclude-dense.json) | 0 / 3 | 9500 | 12 / 12 |
+| [双槽默认](exclude-pair.json) | 11 / 12 | 8995–9500 | 9 / 12 |
+| [双槽关闭前缀共享](exclude-noshare.json) | 6 / 12 | 8994–9500 | 10 / 12 |
+| [双槽分开缓存](exclude-separate.json) | 0 / 12 | 9500–9506 | 12 / 12 |
+
+这份模型的控制标记编号为 200007，编号 368 表示连续两个换行。正式失败均为 `key2` 在首词元命中换行，默认双槽预热还出现一次。诊断时，双槽默认有一次首词为 `573`，没有换行也不等于首词正确。双槽分开缓存和单槽的 `key2` 首词均为 `381`。同时改变了缓存命中位置、余下的重算长度和计算批次，不能把差异解释为相邻槽内容泄漏，也不能据此保证分开缓存总能答对。
+
+[双槽短编辑对照](exclude-edit.json)使用 `--first-scores line-edit`。12 次 `audio_upload` 首词均未以换行开始，另跑的三轮 `four` 严格评分 12 / 12。此轮没有复现先前的空回答。诊断脚本不会改写应用发往引擎的请求。复测示例使用新的输出目录。
+
+```powershell
+python -B scripts/concurrency.py --slots 2 --first-scores line-long --runs 3 --warmup 1 --groups long follow --show-failures --out bench-runs/line-a
+python -B scripts/concurrency.py --slots 2 --first-scores line-long --runs 3 --warmup 1 --groups long follow --show-failures --no-share --no-unified --out bench-runs/line-b
+```

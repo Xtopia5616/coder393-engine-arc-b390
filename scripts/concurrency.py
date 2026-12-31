@@ -287,7 +287,7 @@ def execute(args):
     check_idle()
     if args.first_scores:
         check(args.slots in (1,2), "First-token diagnostics require one or two slots")
-        check(args.first_scores != "long" or args.context//args.slots >= 10000, "Long input needs 10K per slot")
+        check(not args.first_scores.endswith("long") or args.context//args.slots >= 10000, "Long input needs 10K per slot")
     check(not args.boundary or args.context//args.slots <= 8192, "Use --context 8192 for the boundary probe")
     check(not args.hot_test or args.context//args.slots >= 4096, "Hot cache test needs 4096 tokens per slot")
     check(not (args.peer_test or args.peer_decode) or args.slots in (2, 4), "Peer tests require 2 or 4 slots")
@@ -398,7 +398,8 @@ def parser():
     p.add_argument("--dense", action=argparse.BooleanOptionalAction, help="disable row-indexed flash attention")
     p.add_argument("--share", action=argparse.BooleanOptionalAction, help="enable exact common-prefix sharing")
     p.add_argument("--show-failures", action="store_true", help="show incorrect fixture completions locally")
-    p.add_argument("--first-scores", choices=("long","edit"), help="inspect greedy first-token margins before graded tests")
+    p.add_argument("--first-scores", choices=("long","edit","line-long","line-edit"),
+                   help="inspect greedy first-token margins before graded tests. line-* excludes the EOM control")
     p.add_argument("--cancel-test", action="store_true", help="close a donor socket while a peer is waiting")
     p.add_argument("--prefix-test", action="store_true", help="probe exact-prefix continuations in both orders")
     p.add_argument("--growth-test", action="store_true", help="grow independent pinned histories across 2048 tokens")

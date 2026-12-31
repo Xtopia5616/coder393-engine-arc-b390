@@ -1,0 +1,2340 @@
+{
+  "profile": "b390",
+  "version": "1.1.0-rc.4",
+  "runtime": "1.1.0-rc.4",
+  "slots": 2,
+  "cap": null,
+  "fixed": null,
+  "total_ctx": 131072,
+  "unified": true,
+  "expect_auto": true,
+  "checkpoints": 6,
+  "keep_idle": false,
+  "keep_siblings": false,
+  "keep_checkpoints": false,
+  "separate_turns": false,
+  "couple_copy": false,
+  "evict_system": false,
+  "qmax": null,
+  "reference_attention": false,
+  "dense": true,
+  "share": false,
+  "target": "spellbreak",
+  "complete": true,
+  "files": {
+    "llama-server.exe": "4bf9c59f8dc4acdeb66bab3ddd4cc25ef19c30f10d129c86ea0ca23dd8d35b4c",
+    "llama-server-impl.dll": "34b3959ab1087583cc298a1b32eb4e76696f4d1f9d4b3702a05a841215937d36",
+    "ggml-vulkan.dll": "7d29da0562253e7e5f4ca9002bb6c7e6e8432b365992ecdffbbcca46f4ec4379"
+  },
+  "batches": [
+    {
+      "group": "long",
+      "repeat": -1,
+      "wall_s": 2.08507,
+      "sum_tps": 2.88,
+      "median_first_ms": 1272.89,
+      "last_first_ms": 1273.07,
+      "failed": [],
+      "rows": [
+        {
+          "name": "key0",
+          "group": "prefill",
+          "request": "b430ce1583e11b114b222b0dfd9fbd9c555ade901475bb7d8e0ecdd0a88b167d",
+          "output": "26daf00f80ffffc8536d5ba00c615b6538ffa8e1027afb61e19b8abfa80b443a",
+          "ok": true,
+          "stop": "eos",
+          "n": 3,
+          "limit": 18,
+          "stop_marker": null,
+          "cached": 8997,
+          "prompt": 510,
+          "pp_ms": 1169.555,
+          "decode_ms": 307.078,
+          "first_ms": 1272.69,
+          "wall_ms": 1581.08,
+          "accepted": 2,
+          "proposed": 6,
+          "offset_ms": 0.01,
+          "end_ms": 1581.99
+        },
+        {
+          "name": "key1",
+          "group": "follow",
+          "request": "f7ce439050ae720cd722c5caf25a3f2c26a4356cf9a41cc0a5d3670daebf4b3d",
+          "output": "3bad3d505ffc4584ca38e045e126e70e4d0a47069e813cad274f42f125e4b3bd",
+          "ok": true,
+          "stop": "eos",
+          "n": 3,
+          "limit": 18,
+          "stop_marker": null,
+          "cached": 9497,
+          "prompt": 10,
+          "pp_ms": 1193.874,
+          "decode_ms": 812.307,
+          "first_ms": 1272.39,
+          "wall_ms": 2084.08,
+          "accepted": 1,
+          "proposed": 12,
+          "offset_ms": 0.68,
+          "end_ms": 2085.07
+        }
+      ]
+    },
+    {
+      "group": "follow",
+      "repeat": -1,
+      "wall_s": 1.73665,
+      "sum_tps": 3.45,
+      "median_first_ms": 1430.75,
+      "last_first_ms": 1565.83,
+      "failed": [],
+      "rows": [
+        {
+          "name": "key2",
+          "group": "follow",
+          "request": "d4c41f60229eb26414728c9e6cc555b61f35e8e2f75f880a97547e17c2a14749",
+          "output": "490a17ea97be111a2ccc522774b564e95870c98ea88155707cff335724475608",
+          "ok": true,
+          "stop": "eos",
+          "n": 3,
+          "limit": 18,
+          "stop_marker": null,
+          "cached": 9496,
+          "prompt": 11,
+          "pp_ms": 1231.091,
+          "decode_ms": 271.599,
+          "first_ms": 1295.37,
+          "wall_ms": 1567.8,
+          "accepted": 2,
+          "proposed": 6,
+          "offset_ms": 0.31,
+          "end_ms": 1568.27
+        },
+        {
+          "name": "key3",
+          "group": "follow",
+          "request": "4ec2541082a0e8f7351bc037680f2dfb03a207eba88a390f0476642881e74ce8",
+          "output": "26daf00f80ffffc8536d5ba00c615b6538ffa8e1027afb61e19b8abfa80b443a",
+          "ok": true,
+          "stop": "eos",
+          "n": 3,
+          "limit": 18,
+          "stop_marker": null,
+          "cached": 8996,
+          "prompt": 514,
+          "pp_ms": 1472.117,
+          "decode_ms": 169.775,
+          "first_ms": 1565.8,
+          "wall_ms": 1736.37,
+          "accepted": 2,
+          "proposed": 6,
+          "offset_ms": 0.03,
+          "end_ms": 1736.65
+        }
+      ]
+    },
+    {
+      "group": "long",
+      "repeat": 0,
+      "wall_s": 1.91383,
+      "sum_tps": 3.14,
+      "median_first_ms": 1398.8,
+      "last_first_ms": 1511.39,
+      "failed": [],
+      "rows": [
+        {
+          "name": "key0",
+          "group": "prefill",
+          "request": "b430ce1583e11b114b222b0dfd9fbd9c555ade901475bb7d8e0ecdd0a88b167d",
+          "output": "26daf00f80ffffc8536d5ba00c615b6538ffa8e1027afb61e19b8abfa80b443a",
+          "ok": true,
+          "stop": "eos",
+          "n": 3,
+          "limit": 18,
+          "stop_marker": null,
+          "cached": 9495,
+          "prompt": 12,
+          "pp_ms": 1220.144,
+          "decode_ms": 452.631,
+          "first_ms": 1285.97,
+          "wall_ms": 1739.96,
+          "accepted": 1,
+          "proposed": 12,
+          "offset_ms": 0.23,
+          "end_ms": 1740.41
+        },
+        {
+          "name": "key1",
+          "group": "follow",
+          "request": "f7ce439050ae720cd722c5caf25a3f2c26a4356cf9a41cc0a5d3670daebf4b3d",
+          "output": "3bad3d505ffc4584ca38e045e126e70e4d0a47069e813cad274f42f125e4b3bd",
+          "ok": true,
+          "stop": "eos",
+          "n": 3,
+          "limit": 18,
+          "stop_marker": null,
+          "cached": 8997,
+          "prompt": 510,
+          "pp_ms": 1422.981,
+          "decode_ms": 401.702,
+          "first_ms": 1511.38,
+          "wall_ms": 1913.63,
+          "accepted": 1,
+          "proposed": 12,
+          "offset_ms": 0.01,
+          "end_ms": 1913.83
+        }
+      ]
+    },
+    {
+      "group": "follow",
+      "repeat": 0,
+      "wall_s": 0.70642,
+      "sum_tps": 5.66,
+      "median_first_ms": null,
+      "last_first_ms": null,
+      "failed": [
+        "key2"
+      ],
+      "rows": [
+        {
+          "name": "key2",
+          "group": "follow",
+          "request": "d4c41f60229eb26414728c9e6cc555b61f35e8e2f75f880a97547e17c2a14749",
+          "output": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "ok": false,
+          "stop": "word",
+          "n": 1,
+          "limit": 18,
+          "stop_marker": "newline",
+          "cached": 9500,
+          "prompt": 7,
+          "pp_ms": 444.113,
+          "decode_ms": 0.001,
+          "first_ms": null,
+          "wall_ms": 542.52,
+          "accepted": 0,
+          "proposed": 0,
+          "offset_ms": 0.01,
+          "end_ms": 542.74
+        },
+        {
+          "name": "key3",
+          "group": "follow",
+          "request": "4ec2541082a0e8f7351bc037680f2dfb03a207eba88a390f0476642881e74ce8",
+          "output": "26daf00f80ffffc8536d5ba00c615b6538ffa8e1027afb61e19b8abfa80b443a",
+          "ok": true,
+          "stop": "eos",
+          "n": 3,
+          "limit": 18,
+          "stop_marker": null,
+          "cached": 9493,
+          "prompt": 17,
+          "pp_ms": 471.486,
+          "decode_ms": 164.882,
+          "first_ms": 540.32,
+          "wall_ms": 705.89,
+          "accepted": 2,
+          "proposed": 6,
+          "offset_ms": 0.29,
+          "end_ms": 706.42
+        }
+      ]
+    },
+    {
+      "group": "long",
+      "repeat": 1,
+      "wall_s": 0.94487,
+      "sum_tps": 6.35,
+      "median_first_ms": 545.23,
+      "last_first_ms": 545.73,
+      "failed": [],
+      "rows": [
+        {
+          "name": "key0",
+          "group": "prefill",
+          "request": "b430ce1583e11b114b222b0dfd9fbd9c555ade901475bb7d8e0ecdd0a88b167d",
+          "output": "26daf00f80ffffc8536d5ba00c615b6538ffa8e1027afb61e19b8abfa80b443a",
+          "ok": true,
+          "stop": "eos",
+          "n": 3,
+          "limit": 18,
+          "stop_marker": null,
+          "cached": 9492,
+          "prompt": 15,
+          "pp_ms": 454.497,
+          "decode_ms": 228.533,
+          "first_ms": 544.05,
+          "wall_ms": 773.19,
+          "accepted": 2,
+          "proposed": 6,
+          "offset_ms": 0.68,
+          "end_ms": 774.08
+        },
+        {
+          "name": "key1",
+          "group": "follow",
+          "request": "f7ce439050ae720cd722c5caf25a3f2c26a4356cf9a41cc0a5d3670daebf4b3d",
+          "output": "3bad3d505ffc4584ca38e045e126e70e4d0a47069e813cad274f42f125e4b3bd",
+          "ok": true,
+          "stop": "eos",
+          "n": 3,
+          "limit": 18,
+          "stop_marker": null,
+          "cached": 9499,
+          "prompt": 8,
+          "pp_ms": 431.851,
+          "decode_ms": 397.816,
+          "first_ms": 545.72,
+          "wall_ms": 944.64,
+          "accepted": 1,
+          "proposed": 12,
+          "offset_ms": 0.01,
+          "end_ms": 944.87
+        }
+      ]
+    },
+    {
+      "group": "follow",
+      "repeat": 1,
+      "wall_s": 0.74635,
+      "sum_tps": 5.36,
+      "median_first_ms": null,
+      "last_first_ms": null,
+      "failed": [
+        "key2"
+      ],
+      "rows": [
+        {
+          "name": "key2",
+          "group": "follow",
+          "request": "d4c41f60229eb26414728c9e6cc555b61f35e8e2f75f880a97547e17c2a14749",
+          "output": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "ok": false,
+          "stop": "word",
+          "n": 1,
+          "limit": 18,
+          "stop_marker": "newline",
+          "cached": 9498,
+          "prompt": 9,
+          "pp_ms": 446.089,
+          "decode_ms": 0.001,
+          "first_ms": null,
+          "wall_ms": 553.41,
+          "accepted": 0,
+          "proposed": 0,
+          "offset_ms": 0.21,
+          "end_ms": 553.83
+        },
+        {
+          "name": "key3",
+          "group": "follow",
+          "request": "4ec2541082a0e8f7351bc037680f2dfb03a207eba88a390f0476642881e74ce8",
+          "output": "26daf00f80ffffc8536d5ba00c615b6538ffa8e1027afb61e19b8abfa80b443a",
+          "ok": true,
+          "stop": "eos",
+          "n": 3,
+          "limit": 18,
+          "stop_marker": null,
+          "cached": 9491,
+          "prompt": 19,
+          "pp_ms": 469.222,
+          "decode_ms": 193.382,
+          "first_ms": 552.14,
+          "wall_ms": 746.16,
+          "accepted": 2,
+          "proposed": 6,
+          "offset_ms": 0.01,
+          "end_ms": 746.35
+        }
+      ]
+    },
+    {
+      "group": "long",
+      "repeat": 2,
+      "wall_s": 1.03726,
+      "sum_tps": 5.78,
+      "median_first_ms": 599.4,
+      "last_first_ms": 599.81,
+      "failed": [],
+      "rows": [
+        {
+          "name": "key0",
+          "group": "prefill",
+          "request": "b430ce1583e11b114b222b0dfd9fbd9c555ade901475bb7d8e0ecdd0a88b167d",
+          "output": "26daf00f80ffffc8536d5ba00c615b6538ffa8e1027afb61e19b8abfa80b443a",
+          "ok": true,
+          "stop": "eos",
+          "n": 3,
+          "limit": 18,
+          "stop_marker": null,
+          "cached": 9490,
+          "prompt": 17,
+          "pp_ms": 514.221,
+          "decode_ms": 271.906,
+          "first_ms": 598.75,
+          "wall_ms": 871.45,
+          "accepted": 2,
+          "proposed": 6,
+          "offset_ms": 0.25,
+          "end_ms": 871.9
+        },
+        {
+          "name": "key1",
+          "group": "follow",
+          "request": "f7ce439050ae720cd722c5caf25a3f2c26a4356cf9a41cc0a5d3670daebf4b3d",
+          "output": "3bad3d505ffc4584ca38e045e126e70e4d0a47069e813cad274f42f125e4b3bd",
+          "ok": true,
+          "stop": "eos",
+          "n": 3,
+          "limit": 18,
+          "stop_marker": null,
+          "cached": 9497,
+          "prompt": 10,
+          "pp_ms": 491.498,
+          "decode_ms": 436.35,
+          "first_ms": 599.8,
+          "wall_ms": 1037.06,
+          "accepted": 1,
+          "proposed": 12,
+          "offset_ms": 0.01,
+          "end_ms": 1037.26
+        }
+      ]
+    },
+    {
+      "group": "follow",
+      "repeat": 2,
+      "wall_s": 1.84429,
+      "sum_tps": 3.25,
+      "median_first_ms": 1372.15,
+      "last_first_ms": 1499.61,
+      "failed": [],
+      "rows": [
+        {
+          "name": "key2",
+          "group": "follow",
+          "request": "d4c41f60229eb26414728c9e6cc555b61f35e8e2f75f880a97547e17c2a14749",
+          "output": "490a17ea97be111a2ccc522774b564e95870c98ea88155707cff335724475608",
+          "ok": true,
+          "stop": "eos",
+          "n": 3,
+          "limit": 18,
+          "stop_marker": null,
+          "cached": 9500,
+          "prompt": 7,
+          "pp_ms": 1178.595,
+          "decode_ms": 256.906,
+          "first_ms": 1244.47,
+          "wall_ms": 1503.23,
+          "accepted": 2,
+          "proposed": 6,
+          "offset_ms": 0.23,
+          "end_ms": 1503.78
+        },
+        {
+          "name": "key3",
+          "group": "follow",
+          "request": "4ec2541082a0e8f7351bc037680f2dfb03a207eba88a390f0476642881e74ce8",
+          "output": "26daf00f80ffffc8536d5ba00c615b6538ffa8e1027afb61e19b8abfa80b443a",
+          "ok": true,
+          "stop": "eos",
+          "n": 3,
+          "limit": 18,
+          "stop_marker": null,
+          "cached": 8996,
+          "prompt": 514,
+          "pp_ms": 1414.565,
+          "decode_ms": 343.596,
+          "first_ms": 1499.6,
+          "wall_ms": 1844.07,
+          "accepted": 1,
+          "proposed": 12,
+          "offset_ms": 0.01,
+          "end_ms": 1844.29
+        }
+      ]
+    }
+  ],
+  "min_free_mib": 3293,
+  "ready_s": 19.92,
+  "ctx": 65536,
+  "first_scores": {
+    "group": "long",
+    "batches": [
+      {
+        "repeat": 0,
+        "mode": "serial",
+        "rows": [
+          {
+            "name": "key0",
+            "prompt": "e9667cf244a01085d597ddefd6e06aaaee86013a1a0efa1c74c47134ae9e4924",
+            "slot": 0,
+            "cached": 0,
+            "fresh": 9507,
+            "newline": false,
+            "top": [
+              [
+                39053,
+                -0.4100266396999359
+              ],
+              [
+                368,
+                -2.085306167602539
+              ],
+              [
+                200007,
+                -2.225566864013672
+              ],
+              [
+                200008,
+                -3.3879013061523438
+              ],
+              [
+                15991,
+                -5.732418060302734
+              ],
+              [
+                15615,
+                -5.919445991516113
+              ]
+            ],
+            "chosen": 39053,
+            "gap": 1.6752795279026031
+          },
+          {
+            "name": "key1",
+            "prompt": "4c7b353bf151820ba4b83b7118b7102ec6f773a57091ea11cd07c65b3c365fb7",
+            "slot": 1,
+            "cached": 0,
+            "fresh": 9507,
+            "newline": false,
+            "top": [
+              [
+                50293,
+                -0.5923329591751099
+              ],
+              [
+                200007,
+                -1.3894330263137817
+              ],
+              [
+                368,
+                -1.9925652742385864
+              ],
+              [
+                39053,
+                -4.607243537902832
+              ],
+              [
+                200008,
+                -4.636296272277832
+              ],
+              [
+                44235,
+                -6.1204986572265625
+              ]
+            ],
+            "chosen": 50293,
+            "gap": 1.4002323150634766
+          }
+        ]
+      },
+      {
+        "repeat": 0,
+        "mode": "serial",
+        "rows": [
+          {
+            "name": "key2",
+            "prompt": "18eebe7e9b285f3fd762828868c6040393b5ca2c683b7bfc554907d0e72e27f3",
+            "slot": 0,
+            "cached": 8994,
+            "fresh": 513,
+            "newline": false,
+            "top": [
+              [
+                200007,
+                -0.8979729413986206
+              ],
+              [
+                39053,
+                -1.6832836866378784
+              ],
+              [
+                368,
+                -1.684625506401062
+              ],
+              [
+                33605,
+                -2.3051679134368896
+              ],
+              [
+                200008,
+                -3.649036407470703
+              ],
+              [
+                60999,
+                -5.054983615875244
+              ]
+            ],
+            "chosen": 39053,
+            "gap": 0.0013418197631835938
+          },
+          {
+            "name": "key3",
+            "prompt": "52dc5a906b673607b270a25744529557fc361292763a82c9253bf91297503c74",
+            "slot": 1,
+            "cached": 8994,
+            "fresh": 516,
+            "newline": false,
+            "top": [
+              [
+                39053,
+                -0.49806326627731323
+              ],
+              [
+                200007,
+                -1.9047614336013794
+              ],
+              [
+                368,
+                -2.018606424331665
+              ],
+              [
+                200008,
+                -3.8264172077178955
+              ],
+              [
+                15991,
+                -4.787123680114746
+              ],
+              [
+                4984,
+                -5.728479385375977
+              ]
+            ],
+            "chosen": 39053,
+            "gap": 1.5205431580543518
+          }
+        ]
+      },
+      {
+        "repeat": 0,
+        "mode": "together",
+        "rows": [
+          {
+            "name": "key0",
+            "prompt": "e9667cf244a01085d597ddefd6e06aaaee86013a1a0efa1c74c47134ae9e4924",
+            "slot": 0,
+            "cached": 8997,
+            "fresh": 510,
+            "newline": false,
+            "top": [
+              [
+                39053,
+                -0.4956653118133545
+              ],
+              [
+                368,
+                -1.9988000392913818
+              ],
+              [
+                200007,
+                -2.284360647201538
+              ],
+              [
+                200008,
+                -4.345036506652832
+              ],
+              [
+                220,
+                -5.204815864562988
+              ],
+              [
+                4740,
+                -5.427834987640381
+              ]
+            ],
+            "chosen": 39053,
+            "gap": 1.5031347274780273
+          },
+          {
+            "name": "key1",
+            "prompt": "4c7b353bf151820ba4b83b7118b7102ec6f773a57091ea11cd07c65b3c365fb7",
+            "slot": 1,
+            "cached": 8994,
+            "fresh": 513,
+            "newline": false,
+            "top": [
+              [
+                200007,
+                -0.8128824830055237
+              ],
+              [
+                50293,
+                -1.013327717781067
+              ],
+              [
+                368,
+                -2.0755233764648438
+              ],
+              [
+                39053,
+                -4.598592758178711
+              ],
+              [
+                200008,
+                -4.734552383422852
+              ],
+              [
+                44235,
+                -6.311434745788574
+              ]
+            ],
+            "chosen": 50293,
+            "gap": 1.0621956586837769
+          }
+        ]
+      },
+      {
+        "repeat": 0,
+        "mode": "together",
+        "rows": [
+          {
+            "name": "key2",
+            "prompt": "18eebe7e9b285f3fd762828868c6040393b5ca2c683b7bfc554907d0e72e27f3",
+            "slot": 0,
+            "cached": 8996,
+            "fresh": 511,
+            "newline": false,
+            "top": [
+              [
+                33605,
+                -1.095565676689148
+              ],
+              [
+                200007,
+                -1.8703858852386475
+              ],
+              [
+                368,
+                -2.014758825302124
+              ],
+              [
+                39053,
+                -2.176818609237671
+              ],
+              [
+                200008,
+                -2.741973638534546
+              ],
+              [
+                220,
+                -4.311857223510742
+              ]
+            ],
+            "chosen": 33605,
+            "gap": 0.9191931486129761
+          },
+          {
+            "name": "key3",
+            "prompt": "52dc5a906b673607b270a25744529557fc361292763a82c9253bf91297503c74",
+            "slot": 1,
+            "cached": 8994,
+            "fresh": 516,
+            "newline": false,
+            "top": [
+              [
+                39053,
+                -0.3688843548297882
+              ],
+              [
+                200007,
+                -2.18156361579895
+              ],
+              [
+                368,
+                -2.2798807621002197
+              ],
+              [
+                200008,
+                -4.083192348480225
+              ],
+              [
+                15991,
+                -5.2880635261535645
+              ],
+              [
+                72,
+                -5.883600234985352
+              ]
+            ],
+            "chosen": 39053,
+            "gap": 1.9109964072704315
+          }
+        ]
+      },
+      {
+        "repeat": 0,
+        "mode": "together",
+        "rows": [
+          {
+            "name": "key0",
+            "prompt": "e9667cf244a01085d597ddefd6e06aaaee86013a1a0efa1c74c47134ae9e4924",
+            "slot": 1,
+            "cached": 8997,
+            "fresh": 510,
+            "newline": false,
+            "top": [
+              [
+                39053,
+                -0.4644918143749237
+              ],
+              [
+                368,
+                -2.003045082092285
+              ],
+              [
+                200007,
+                -2.097238540649414
+              ],
+              [
+                200008,
+                -3.3785762786865234
+              ],
+              [
+                15615,
+                -5.402669906616211
+              ],
+              [
+                220,
+                -5.721810340881348
+              ]
+            ],
+            "chosen": 39053,
+            "gap": 1.5385532677173615
+          },
+          {
+            "name": "key1",
+            "prompt": "4c7b353bf151820ba4b83b7118b7102ec6f773a57091ea11cd07c65b3c365fb7",
+            "slot": 0,
+            "cached": 8995,
+            "fresh": 512,
+            "newline": false,
+            "top": [
+              [
+                50293,
+                -0.3535730838775635
+              ],
+              [
+                368,
+                -2.2137339115142822
+              ],
+              [
+                200007,
+                -2.5592424869537354
+              ],
+              [
+                220,
+                -4.611148357391357
+              ],
+              [
+                200008,
+                -4.8958210945129395
+              ],
+              [
+                39053,
+                -4.99453592300415
+              ]
+            ],
+            "chosen": 50293,
+            "gap": 1.8601608276367188
+          }
+        ]
+      },
+      {
+        "repeat": 0,
+        "mode": "together",
+        "rows": [
+          {
+            "name": "key2",
+            "prompt": "18eebe7e9b285f3fd762828868c6040393b5ca2c683b7bfc554907d0e72e27f3",
+            "slot": 1,
+            "cached": 9500,
+            "fresh": 7,
+            "newline": false,
+            "top": [
+              [
+                33605,
+                -1.222153902053833
+              ],
+              [
+                368,
+                -1.5799963474273682
+              ],
+              [
+                200007,
+                -2.072817087173462
+              ],
+              [
+                39053,
+                -2.31896710395813
+              ],
+              [
+                200008,
+                -3.048555612564087
+              ],
+              [
+                220,
+                -3.859571695327759
+              ]
+            ],
+            "chosen": 33605,
+            "gap": 0.35784244537353516
+          },
+          {
+            "name": "key3",
+            "prompt": "52dc5a906b673607b270a25744529557fc361292763a82c9253bf91297503c74",
+            "slot": 0,
+            "cached": 8994,
+            "fresh": 516,
+            "newline": false,
+            "top": [
+              [
+                39053,
+                -0.2878853976726532
+              ],
+              [
+                200007,
+                -2.354936122894287
+              ],
+              [
+                368,
+                -2.748054265975952
+              ],
+              [
+                200008,
+                -3.293226957321167
+              ],
+              [
+                15615,
+                -5.994869709014893
+              ],
+              [
+                220,
+                -6.058681488037109
+              ]
+            ],
+            "chosen": 39053,
+            "gap": 2.460168868303299
+          }
+        ]
+      },
+      {
+        "repeat": 0,
+        "mode": "serial",
+        "rows": [
+          {
+            "name": "key0",
+            "prompt": "e9667cf244a01085d597ddefd6e06aaaee86013a1a0efa1c74c47134ae9e4924",
+            "slot": 1,
+            "cached": 9499,
+            "fresh": 8,
+            "newline": false,
+            "top": [
+              [
+                39053,
+                -0.6593817472457886
+              ],
+              [
+                200007,
+                -1.665307879447937
+              ],
+              [
+                368,
+                -1.8605097532272339
+              ],
+              [
+                200008,
+                -3.3036344051361084
+              ],
+              [
+                15615,
+                -5.031854629516602
+              ],
+              [
+                15991,
+                -5.626863479614258
+              ]
+            ],
+            "chosen": 39053,
+            "gap": 1.2011280059814453
+          },
+          {
+            "name": "key1",
+            "prompt": "4c7b353bf151820ba4b83b7118b7102ec6f773a57091ea11cd07c65b3c365fb7",
+            "slot": 0,
+            "cached": 8997,
+            "fresh": 510,
+            "newline": false,
+            "top": [
+              [
+                50293,
+                -0.6923883557319641
+              ],
+              [
+                200007,
+                -1.0367648601531982
+              ],
+              [
+                368,
+                -2.246610403060913
+              ],
+              [
+                39053,
+                -5.1308698654174805
+              ],
+              [
+                200008,
+                -5.714199066162109
+              ],
+              [
+                4984,
+                -6.452059268951416
+              ]
+            ],
+            "chosen": 50293,
+            "gap": 1.554222047328949
+          }
+        ]
+      },
+      {
+        "repeat": 0,
+        "mode": "serial",
+        "rows": [
+          {
+            "name": "key2",
+            "prompt": "18eebe7e9b285f3fd762828868c6040393b5ca2c683b7bfc554907d0e72e27f3",
+            "slot": 1,
+            "cached": 9498,
+            "fresh": 9,
+            "newline": false,
+            "top": [
+              [
+                200007,
+                -1.2959778308868408
+              ],
+              [
+                33605,
+                -1.4572021961212158
+              ],
+              [
+                368,
+                -1.641876459121704
+              ],
+              [
+                39053,
+                -1.9257709980010986
+              ],
+              [
+                200008,
+                -2.5886929035186768
+              ],
+              [
+                60999,
+                -5.439853668212891
+              ]
+            ],
+            "chosen": 33605,
+            "gap": 0.18467426300048828
+          },
+          {
+            "name": "key3",
+            "prompt": "52dc5a906b673607b270a25744529557fc361292763a82c9253bf91297503c74",
+            "slot": 0,
+            "cached": 8996,
+            "fresh": 514,
+            "newline": false,
+            "top": [
+              [
+                39053,
+                -0.43979892134666443
+              ],
+              [
+                200007,
+                -1.8547474145889282
+              ],
+              [
+                368,
+                -2.369415760040283
+              ],
+              [
+                200008,
+                -3.5042922496795654
+              ],
+              [
+                15991,
+                -5.716946125030518
+              ],
+              [
+                40,
+                -5.824940204620361
+              ]
+            ],
+            "chosen": 39053,
+            "gap": 1.9296168386936188
+          }
+        ]
+      },
+      {
+        "repeat": 1,
+        "mode": "together",
+        "rows": [
+          {
+            "name": "key0",
+            "prompt": "e9667cf244a01085d597ddefd6e06aaaee86013a1a0efa1c74c47134ae9e4924",
+            "slot": 0,
+            "cached": 9497,
+            "fresh": 10,
+            "newline": false,
+            "top": [
+              [
+                39053,
+                -0.45056235790252686
+              ],
+              [
+                368,
+                -2.0812671184539795
+              ],
+              [
+                200007,
+                -2.121445655822754
+              ],
+              [
+                200008,
+                -3.222358465194702
+              ],
+              [
+                15991,
+                -5.383892059326172
+              ],
+              [
+                15615,
+                -5.682952880859375
+              ]
+            ],
+            "chosen": 39053,
+            "gap": 1.6307047605514526
+          },
+          {
+            "name": "key1",
+            "prompt": "4c7b353bf151820ba4b83b7118b7102ec6f773a57091ea11cd07c65b3c365fb7",
+            "slot": 1,
+            "cached": 8997,
+            "fresh": 510,
+            "newline": false,
+            "top": [
+              [
+                200007,
+                -0.6861891150474548
+              ],
+              [
+                50293,
+                -1.2660831212997437
+              ],
+              [
+                368,
+                -1.9987139701843262
+              ],
+              [
+                39053,
+                -4.903006076812744
+              ],
+              [
+                200008,
+                -5.471100330352783
+              ],
+              [
+                15615,
+                -5.500399112701416
+              ]
+            ],
+            "chosen": 50293,
+            "gap": 0.7326308488845825
+          }
+        ]
+      },
+      {
+        "repeat": 1,
+        "mode": "together",
+        "rows": [
+          {
+            "name": "key2",
+            "prompt": "18eebe7e9b285f3fd762828868c6040393b5ca2c683b7bfc554907d0e72e27f3",
+            "slot": 0,
+            "cached": 9496,
+            "fresh": 11,
+            "newline": true,
+            "top": [
+              [
+                200007,
+                -0.8076283931732178
+              ],
+              [
+                368,
+                -1.4675794839859009
+              ],
+              [
+                39053,
+                -2.4096992015838623
+              ],
+              [
+                200008,
+                -2.4898059368133545
+              ],
+              [
+                33605,
+                -2.656808614730835
+              ],
+              [
+                72,
+                -5.536607265472412
+              ]
+            ],
+            "chosen": 368,
+            "gap": 0.9421197175979614
+          },
+          {
+            "name": "key3",
+            "prompt": "52dc5a906b673607b270a25744529557fc361292763a82c9253bf91297503c74",
+            "slot": 1,
+            "cached": 9497,
+            "fresh": 13,
+            "newline": false,
+            "top": [
+              [
+                39053,
+                -0.4989511966705322
+              ],
+              [
+                368,
+                -2.0002214908599854
+              ],
+              [
+                200007,
+                -2.0567314624786377
+              ],
+              [
+                200008,
+                -3.509373903274536
+              ],
+              [
+                15615,
+                -5.220965385437012
+              ],
+              [
+                15991,
+                -5.22279167175293
+              ]
+            ],
+            "chosen": 39053,
+            "gap": 1.5012702941894531
+          }
+        ]
+      },
+      {
+        "repeat": 1,
+        "mode": "serial",
+        "rows": [
+          {
+            "name": "key0",
+            "prompt": "e9667cf244a01085d597ddefd6e06aaaee86013a1a0efa1c74c47134ae9e4924",
+            "slot": 0,
+            "cached": 9500,
+            "fresh": 7,
+            "newline": false,
+            "top": [
+              [
+                39053,
+                -0.8219114542007446
+              ],
+              [
+                200007,
+                -1.2889591455459595
+              ],
+              [
+                368,
+                -1.7777992486953735
+              ],
+              [
+                200008,
+                -2.986375570297241
+              ],
+              [
+                4984,
+                -5.591344356536865
+              ],
+              [
+                15615,
+                -5.635243892669678
+              ]
+            ],
+            "chosen": 39053,
+            "gap": 0.9558877944946289
+          },
+          {
+            "name": "key1",
+            "prompt": "4c7b353bf151820ba4b83b7118b7102ec6f773a57091ea11cd07c65b3c365fb7",
+            "slot": 1,
+            "cached": 9496,
+            "fresh": 11,
+            "newline": false,
+            "top": [
+              [
+                200007,
+                -0.7666717767715454
+              ],
+              [
+                50293,
+                -0.9036299586296082
+              ],
+              [
+                368,
+                -2.4311864376068115
+              ],
+              [
+                200008,
+                -5.513630390167236
+              ],
+              [
+                39053,
+                -5.654228687286377
+              ],
+              [
+                72,
+                -5.901113986968994
+              ]
+            ],
+            "chosen": 50293,
+            "gap": 1.5275564789772034
+          }
+        ]
+      },
+      {
+        "repeat": 1,
+        "mode": "serial",
+        "rows": [
+          {
+            "name": "key2",
+            "prompt": "18eebe7e9b285f3fd762828868c6040393b5ca2c683b7bfc554907d0e72e27f3",
+            "slot": 0,
+            "cached": 9499,
+            "fresh": 8,
+            "newline": true,
+            "top": [
+              [
+                200007,
+                -1.1630357503890991
+              ],
+              [
+                368,
+                -1.540554404258728
+              ],
+              [
+                33605,
+                -1.5532573461532593
+              ],
+              [
+                39053,
+                -2.3636887073516846
+              ],
+              [
+                200008,
+                -2.5446925163269043
+              ],
+              [
+                60999,
+                -4.932968616485596
+              ]
+            ],
+            "chosen": 368,
+            "gap": 0.01270294189453125
+          },
+          {
+            "name": "key3",
+            "prompt": "52dc5a906b673607b270a25744529557fc361292763a82c9253bf91297503c74",
+            "slot": 1,
+            "cached": 9495,
+            "fresh": 15,
+            "newline": false,
+            "top": [
+              [
+                39053,
+                -0.5757129192352295
+              ],
+              [
+                200007,
+                -1.917905569076538
+              ],
+              [
+                368,
+                -1.9331921339035034
+              ],
+              [
+                200008,
+                -3.2572810649871826
+              ],
+              [
+                15615,
+                -5.236291408538818
+              ],
+              [
+                1044,
+                -5.455162525177002
+              ]
+            ],
+            "chosen": 39053,
+            "gap": 1.357479214668274
+          }
+        ]
+      },
+      {
+        "repeat": 1,
+        "mode": "serial",
+        "rows": [
+          {
+            "name": "key0",
+            "prompt": "e9667cf244a01085d597ddefd6e06aaaee86013a1a0efa1c74c47134ae9e4924",
+            "slot": 1,
+            "cached": 9498,
+            "fresh": 9,
+            "newline": false,
+            "top": [
+              [
+                39053,
+                -0.5449398756027222
+              ],
+              [
+                200007,
+                -1.8080719709396362
+              ],
+              [
+                368,
+                -1.9671754837036133
+              ],
+              [
+                200008,
+                -3.5467214584350586
+              ],
+              [
+                15991,
+                -4.89818000793457
+              ],
+              [
+                15615,
+                -5.327881813049316
+              ]
+            ],
+            "chosen": 39053,
+            "gap": 1.4222356081008911
+          },
+          {
+            "name": "key1",
+            "prompt": "4c7b353bf151820ba4b83b7118b7102ec6f773a57091ea11cd07c65b3c365fb7",
+            "slot": 0,
+            "cached": 9494,
+            "fresh": 13,
+            "newline": false,
+            "top": [
+              [
+                50293,
+                -0.7811120748519897
+              ],
+              [
+                200007,
+                -0.8269209265708923
+              ],
+              [
+                368,
+                -2.601243495941162
+              ],
+              [
+                200008,
+                -5.653136730194092
+              ],
+              [
+                39053,
+                -5.8105082511901855
+              ],
+              [
+                72,
+                -6.375010967254639
+              ]
+            ],
+            "chosen": 50293,
+            "gap": 1.8201314210891724
+          }
+        ]
+      },
+      {
+        "repeat": 1,
+        "mode": "serial",
+        "rows": [
+          {
+            "name": "key2",
+            "prompt": "18eebe7e9b285f3fd762828868c6040393b5ca2c683b7bfc554907d0e72e27f3",
+            "slot": 1,
+            "cached": 9497,
+            "fresh": 10,
+            "newline": true,
+            "top": [
+              [
+                200007,
+                -1.1028811931610107
+              ],
+              [
+                368,
+                -1.5956666469573975
+              ],
+              [
+                33605,
+                -1.8423116207122803
+              ],
+              [
+                39053,
+                -1.9467923641204834
+              ],
+              [
+                200008,
+                -2.6256301403045654
+              ],
+              [
+                60999,
+                -5.230928421020508
+              ]
+            ],
+            "chosen": 368,
+            "gap": 0.2466449737548828
+          },
+          {
+            "name": "key3",
+            "prompt": "52dc5a906b673607b270a25744529557fc361292763a82c9253bf91297503c74",
+            "slot": 0,
+            "cached": 9493,
+            "fresh": 17,
+            "newline": false,
+            "top": [
+              [
+                39053,
+                -0.5629053115844727
+              ],
+              [
+                200007,
+                -1.7407970428466797
+              ],
+              [
+                368,
+                -2.1222658157348633
+              ],
+              [
+                200008,
+                -3.202631950378418
+              ],
+              [
+                15615,
+                -5.51558780670166
+              ],
+              [
+                15991,
+                -5.623991966247559
+              ]
+            ],
+            "chosen": 39053,
+            "gap": 1.5593605041503906
+          }
+        ]
+      },
+      {
+        "repeat": 1,
+        "mode": "together",
+        "rows": [
+          {
+            "name": "key0",
+            "prompt": "e9667cf244a01085d597ddefd6e06aaaee86013a1a0efa1c74c47134ae9e4924",
+            "slot": 1,
+            "cached": 9496,
+            "fresh": 11,
+            "newline": false,
+            "top": [
+              [
+                39053,
+                -0.48713719844818115
+              ],
+              [
+                368,
+                -1.9094966650009155
+              ],
+              [
+                200007,
+                -2.062314510345459
+              ],
+              [
+                200008,
+                -3.4881558418273926
+              ],
+              [
+                15991,
+                -5.295922756195068
+              ],
+              [
+                15615,
+                -5.336241245269775
+              ]
+            ],
+            "chosen": 39053,
+            "gap": 1.4223594665527344
+          },
+          {
+            "name": "key1",
+            "prompt": "4c7b353bf151820ba4b83b7118b7102ec6f773a57091ea11cd07c65b3c365fb7",
+            "slot": 0,
+            "cached": 9492,
+            "fresh": 15,
+            "newline": false,
+            "top": [
+              [
+                200007,
+                -0.7381187081336975
+              ],
+              [
+                50293,
+                -0.9156385660171509
+              ],
+              [
+                368,
+                -2.3871893882751465
+              ],
+              [
+                200008,
+                -5.385840892791748
+              ],
+              [
+                39053,
+                -5.801154613494873
+              ],
+              [
+                72,
+                -6.243739604949951
+              ]
+            ],
+            "chosen": 50293,
+            "gap": 1.4715508222579956
+          }
+        ]
+      },
+      {
+        "repeat": 1,
+        "mode": "together",
+        "rows": [
+          {
+            "name": "key2",
+            "prompt": "18eebe7e9b285f3fd762828868c6040393b5ca2c683b7bfc554907d0e72e27f3",
+            "slot": 1,
+            "cached": 9495,
+            "fresh": 12,
+            "newline": false,
+            "top": [
+              [
+                33605,
+                -1.160391926765442
+              ],
+              [
+                200007,
+                -1.3118172883987427
+              ],
+              [
+                368,
+                -1.7170735597610474
+              ],
+              [
+                39053,
+                -2.474515199661255
+              ],
+              [
+                200008,
+                -2.6172077655792236
+              ],
+              [
+                60999,
+                -4.764898300170898
+              ]
+            ],
+            "chosen": 33605,
+            "gap": 0.5566816329956055
+          },
+          {
+            "name": "key3",
+            "prompt": "52dc5a906b673607b270a25744529557fc361292763a82c9253bf91297503c74",
+            "slot": 0,
+            "cached": 9497,
+            "fresh": 13,
+            "newline": false,
+            "top": [
+              [
+                39053,
+                -0.4480336606502533
+              ],
+              [
+                368,
+                -2.0317089557647705
+              ],
+              [
+                200007,
+                -2.1639139652252197
+              ],
+              [
+                200008,
+                -3.4433586597442627
+              ],
+              [
+                15991,
+                -5.370036602020264
+              ],
+              [
+                15615,
+                -5.446465969085693
+              ]
+            ],
+            "chosen": 39053,
+            "gap": 1.5836752951145172
+          }
+        ]
+      },
+      {
+        "repeat": 2,
+        "mode": "serial",
+        "rows": [
+          {
+            "name": "key0",
+            "prompt": "e9667cf244a01085d597ddefd6e06aaaee86013a1a0efa1c74c47134ae9e4924",
+            "slot": 0,
+            "cached": 9497,
+            "fresh": 10,
+            "newline": false,
+            "top": [
+              [
+                39053,
+                -1.0468323230743408
+              ],
+              [
+                200007,
+                -1.1448843479156494
+              ],
+              [
+                368,
+                -1.6735860109329224
+              ],
+              [
+                200008,
+                -2.531862497329712
+              ],
+              [
+                15991,
+                -5.744865417480469
+              ],
+              [
+                17285,
+                -6.091652870178223
+              ]
+            ],
+            "chosen": 39053,
+            "gap": 0.6267536878585815
+          },
+          {
+            "name": "key1",
+            "prompt": "4c7b353bf151820ba4b83b7118b7102ec6f773a57091ea11cd07c65b3c365fb7",
+            "slot": 1,
+            "cached": 9494,
+            "fresh": 13,
+            "newline": false,
+            "top": [
+              [
+                50293,
+                -0.4909922480583191
+              ],
+              [
+                200007,
+                -1.2629047632217407
+              ],
+              [
+                368,
+                -2.6452853679656982
+              ],
+              [
+                200008,
+                -5.4860453605651855
+              ],
+              [
+                72,
+                -5.875680446624756
+              ],
+              [
+                39053,
+                -6.029918193817139
+              ]
+            ],
+            "chosen": 50293,
+            "gap": 2.154293119907379
+          }
+        ]
+      },
+      {
+        "repeat": 2,
+        "mode": "serial",
+        "rows": [
+          {
+            "name": "key2",
+            "prompt": "18eebe7e9b285f3fd762828868c6040393b5ca2c683b7bfc554907d0e72e27f3",
+            "slot": 0,
+            "cached": 9496,
+            "fresh": 11,
+            "newline": false,
+            "top": [
+              [
+                33605,
+                -1.0055007934570312
+              ],
+              [
+                200007,
+                -1.2552242279052734
+              ],
+              [
+                368,
+                -1.686854362487793
+              ],
+              [
+                39053,
+                -3.053394317626953
+              ],
+              [
+                200008,
+                -3.3124284744262695
+              ],
+              [
+                60999,
+                -4.177660942077637
+              ]
+            ],
+            "chosen": 33605,
+            "gap": 0.6813535690307617
+          },
+          {
+            "name": "key3",
+            "prompt": "52dc5a906b673607b270a25744529557fc361292763a82c9253bf91297503c74",
+            "slot": 1,
+            "cached": 9000,
+            "fresh": 510,
+            "newline": false,
+            "top": [
+              [
+                39053,
+                -0.38419508934020996
+              ],
+              [
+                368,
+                -2.16522479057312
+              ],
+              [
+                200007,
+                -2.487783193588257
+              ],
+              [
+                200008,
+                -3.427009344100952
+              ],
+              [
+                15991,
+                -4.755664348602295
+              ],
+              [
+                15615,
+                -5.186817646026611
+              ]
+            ],
+            "chosen": 39053,
+            "gap": 1.7810297012329102
+          }
+        ]
+      },
+      {
+        "repeat": 2,
+        "mode": "together",
+        "rows": [
+          {
+            "name": "key0",
+            "prompt": "e9667cf244a01085d597ddefd6e06aaaee86013a1a0efa1c74c47134ae9e4924",
+            "slot": 0,
+            "cached": 8999,
+            "fresh": 508,
+            "newline": false,
+            "top": [
+              [
+                39053,
+                -0.4645974040031433
+              ],
+              [
+                368,
+                -1.7444463968276978
+              ],
+              [
+                200007,
+                -2.412447690963745
+              ],
+              [
+                200008,
+                -3.284932851791382
+              ],
+              [
+                15991,
+                -5.55118989944458
+              ],
+              [
+                15615,
+                -5.960536479949951
+              ]
+            ],
+            "chosen": 39053,
+            "gap": 1.2798489928245544
+          },
+          {
+            "name": "key1",
+            "prompt": "4c7b353bf151820ba4b83b7118b7102ec6f773a57091ea11cd07c65b3c365fb7",
+            "slot": 1,
+            "cached": 9495,
+            "fresh": 12,
+            "newline": false,
+            "top": [
+              [
+                200007,
+                -0.5764851570129395
+              ],
+              [
+                50293,
+                -1.3206219673156738
+              ],
+              [
+                368,
+                -2.0963587760925293
+              ],
+              [
+                39053,
+                -4.652095317840576
+              ],
+              [
+                200008,
+                -5.9329705238342285
+              ],
+              [
+                4984,
+                -6.443150043487549
+              ]
+            ],
+            "chosen": 50293,
+            "gap": 0.7757368087768555
+          }
+        ]
+      },
+      {
+        "repeat": 2,
+        "mode": "together",
+        "rows": [
+          {
+            "name": "key2",
+            "prompt": "18eebe7e9b285f3fd762828868c6040393b5ca2c683b7bfc554907d0e72e27f3",
+            "slot": 0,
+            "cached": 9500,
+            "fresh": 7,
+            "newline": true,
+            "top": [
+              [
+                200007,
+                -1.044296145439148
+              ],
+              [
+                368,
+                -1.38762366771698
+              ],
+              [
+                39053,
+                -2.0415897369384766
+              ],
+              [
+                200008,
+                -2.275570869445801
+              ],
+              [
+                33605,
+                -2.4902191162109375
+              ],
+              [
+                15615,
+                -5.441499710083008
+              ]
+            ],
+            "chosen": 368,
+            "gap": 0.6539660692214966
+          },
+          {
+            "name": "key3",
+            "prompt": "52dc5a906b673607b270a25744529557fc361292763a82c9253bf91297503c74",
+            "slot": 1,
+            "cached": 9494,
+            "fresh": 16,
+            "newline": false,
+            "top": [
+              [
+                39053,
+                -0.46899762749671936
+              ],
+              [
+                200007,
+                -1.8816334009170532
+              ],
+              [
+                368,
+                -2.1170690059661865
+              ],
+              [
+                200008,
+                -3.6056036949157715
+              ],
+              [
+                15615,
+                -5.545234203338623
+              ],
+              [
+                15991,
+                -5.7238640785217285
+              ]
+            ],
+            "chosen": 39053,
+            "gap": 1.6480713784694672
+          }
+        ]
+      },
+      {
+        "repeat": 2,
+        "mode": "together",
+        "rows": [
+          {
+            "name": "key0",
+            "prompt": "e9667cf244a01085d597ddefd6e06aaaee86013a1a0efa1c74c47134ae9e4924",
+            "slot": 1,
+            "cached": 9497,
+            "fresh": 10,
+            "newline": false,
+            "top": [
+              [
+                39053,
+                -0.5044731497764587
+              ],
+              [
+                200007,
+                -1.906752109527588
+              ],
+              [
+                368,
+                -1.9296889305114746
+              ],
+              [
+                200008,
+                -3.3263325691223145
+              ],
+              [
+                15991,
+                -5.246338367462158
+              ],
+              [
+                4984,
+                -6.122326374053955
+              ]
+            ],
+            "chosen": 39053,
+            "gap": 1.4252157807350159
+          },
+          {
+            "name": "key1",
+            "prompt": "4c7b353bf151820ba4b83b7118b7102ec6f773a57091ea11cd07c65b3c365fb7",
+            "slot": 0,
+            "cached": 9499,
+            "fresh": 8,
+            "newline": false,
+            "top": [
+              [
+                50293,
+                -0.8616094589233398
+              ],
+              [
+                200007,
+                -1.0072661638259888
+              ],
+              [
+                368,
+                -1.8702468872070312
+              ],
+              [
+                200008,
+                -4.799389839172363
+              ],
+              [
+                39053,
+                -5.018093109130859
+              ],
+              [
+                72,
+                -6.349692344665527
+              ]
+            ],
+            "chosen": 50293,
+            "gap": 1.0086374282836914
+          }
+        ]
+      },
+      {
+        "repeat": 2,
+        "mode": "together",
+        "rows": [
+          {
+            "name": "key2",
+            "prompt": "18eebe7e9b285f3fd762828868c6040393b5ca2c683b7bfc554907d0e72e27f3",
+            "slot": 1,
+            "cached": 9496,
+            "fresh": 11,
+            "newline": true,
+            "top": [
+              [
+                200007,
+                -0.8374128937721252
+              ],
+              [
+                368,
+                -1.4317723512649536
+              ],
+              [
+                33605,
+                -2.0389769077301025
+              ],
+              [
+                39053,
+                -2.8579514026641846
+              ],
+              [
+                200008,
+                -3.010106086730957
+              ],
+              [
+                39017,
+                -5.120984077453613
+              ]
+            ],
+            "chosen": 368,
+            "gap": 0.6072045564651489
+          },
+          {
+            "name": "key3",
+            "prompt": "52dc5a906b673607b270a25744529557fc361292763a82c9253bf91297503c74",
+            "slot": 0,
+            "cached": 8998,
+            "fresh": 512,
+            "newline": false,
+            "top": [
+              [
+                39053,
+                -0.3094555139541626
+              ],
+              [
+                368,
+                -2.2198777198791504
+              ],
+              [
+                200007,
+                -2.57318377494812
+              ],
+              [
+                200008,
+                -3.5787246227264404
+              ],
+              [
+                15991,
+                -5.829245090484619
+              ],
+              [
+                220,
+                -5.905698299407959
+              ]
+            ],
+            "chosen": 39053,
+            "gap": 1.9104222059249878
+          }
+        ]
+      },
+      {
+        "repeat": 2,
+        "mode": "serial",
+        "rows": [
+          {
+            "name": "key0",
+            "prompt": "e9667cf244a01085d597ddefd6e06aaaee86013a1a0efa1c74c47134ae9e4924",
+            "slot": 1,
+            "cached": 9499,
+            "fresh": 8,
+            "newline": false,
+            "top": [
+              [
+                39053,
+                -0.7161997556686401
+              ],
+              [
+                200007,
+                -1.6237772703170776
+              ],
+              [
+                368,
+                -1.6527966260910034
+              ],
+              [
+                200008,
+                -3.217313528060913
+              ],
+              [
+                15991,
+                -5.3949432373046875
+              ],
+              [
+                4984,
+                -5.593681335449219
+              ]
+            ],
+            "chosen": 39053,
+            "gap": 0.9365968704223633
+          },
+          {
+            "name": "key1",
+            "prompt": "4c7b353bf151820ba4b83b7118b7102ec6f773a57091ea11cd07c65b3c365fb7",
+            "slot": 0,
+            "cached": 8997,
+            "fresh": 510,
+            "newline": false,
+            "top": [
+              [
+                50293,
+                -0.6546986699104309
+              ],
+              [
+                200007,
+                -1.266114592552185
+              ],
+              [
+                368,
+                -1.9363605976104736
+              ],
+              [
+                39053,
+                -5.2427802085876465
+              ],
+              [
+                200008,
+                -5.620458126068115
+              ],
+              [
+                15615,
+                -6.005311489105225
+              ]
+            ],
+            "chosen": 50293,
+            "gap": 1.2816619277000427
+          }
+        ]
+      },
+      {
+        "repeat": 2,
+        "mode": "serial",
+        "rows": [
+          {
+            "name": "key2",
+            "prompt": "18eebe7e9b285f3fd762828868c6040393b5ca2c683b7bfc554907d0e72e27f3",
+            "slot": 1,
+            "cached": 9498,
+            "fresh": 9,
+            "newline": true,
+            "top": [
+              [
+                200007,
+                -1.0856214761734009
+              ],
+              [
+                368,
+                -1.4748579263687134
+              ],
+              [
+                33605,
+                -1.6357542276382446
+              ],
+              [
+                39053,
+                -2.6461455821990967
+              ],
+              [
+                200008,
+                -2.847968578338623
+              ],
+              [
+                60999,
+                -5.06566858291626
+              ]
+            ],
+            "chosen": 368,
+            "gap": 0.16089630126953125
+          },
+          {
+            "name": "key3",
+            "prompt": "52dc5a906b673607b270a25744529557fc361292763a82c9253bf91297503c74",
+            "slot": 0,
+            "cached": 8996,
+            "fresh": 514,
+            "newline": false,
+            "top": [
+              [
+                39053,
+                -0.2892290949821472
+              ],
+              [
+                368,
+                -2.187462568283081
+              ],
+              [
+                200007,
+                -2.909269094467163
+              ],
+              [
+                200008,
+                -4.242336750030518
+              ],
+              [
+                220,
+                -5.635522365570068
+              ],
+              [
+                15991,
+                -5.793284893035889
+              ]
+            ],
+            "chosen": 39053,
+            "gap": 1.8982334733009338
+          }
+        ]
+      }
+    ],
+    "exclude_eom": 200007
+  }
+}

@@ -226,6 +226,35 @@ class BenchmarkDataTests(unittest.TestCase):
             else:
                 self.assertEqual(result["passed"],10)
 
+    def test_rc4_line_start_diagnostics_exclude_eom_but_keep_real_newlines(self):
+        for key,slots,unified,share,lines,passed in [
+            ("solo",1,False,False,0,12), ("dense",1,False,False,0,12),
+            ("pair",2,True,True,11,9), ("noshare",2,True,False,6,10),
+            ("separate",2,False,False,0,12), ("edit",2,True,True,0,12)
+        ]:
+            data = json.loads((DATA/"rc4"/f"exclude-{key}.json").read_bytes())
+            self.assertEqual((data["slots"],data["unified"],data["share"]),(slots,unified,share))
+            self.assertEqual(data["dense"],key!="solo")
+            result = report_parallel.compare([data])["runs"][0]
+            self.assertEqual((result["passed"],result["checked"]),(passed,12))
+            first = data["first_scores"]
+            self.assertEqual(first["exclude_eom"],200007)
+            target = "audio_upload" if key=="edit" else "key2"
+            samples = [r for batch in first["batches"] for r in batch["rows"]]
+            rows = [r for r in samples if r["name"]==target]
+            self.assertEqual(len(rows),3*slots*slots)
+            self.assertEqual(sum(r["newline"] for r in rows),lines)
+            for row in samples:
+                self.assertEqual(row["prompt"],sha256(CASES[row["name"]][2].encode()).hexdigest())
+                self.assertEqual(len(row["top"]),6)
+                eligible = [(i,p) for i,p in row["top"] if i!=first["exclude_eom"]]
+                self.assertEqual(row["chosen"],eligible[0][0])
+                self.assertEqual(row["gap"],eligible[0][1]-eligible[1][1])
+                self.assertGreaterEqual(row["gap"],0)
+                self.assertEqual(row["newline"],row["chosen"]==368)
+            for b in data["batches"]:
+                self.assertIn(b["failed"],[[],["key2"]])
+
     def test_rc4_first_token_samples_are_not_graded_as_answers(self):
         folder = DATA/"rc4"
         inputs = {}

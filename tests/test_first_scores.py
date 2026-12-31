@@ -36,6 +36,39 @@ class FirstTokenTests(TestCase):
                 self.assertNotIn("content",json.dumps(result))
         self.assertEqual(json.dumps(CASES, sort_keys=True),prior)
 
+    def test_line_probe_excludes_only_literal_eom_and_preserves_raw_scores(self):
+        prior = json.dumps(CASES, sort_keys=True)
+        def post(base, path, body):
+            if path == "/tokenize":
+                self.assertEqual(body, dict(content="<|eom|>", add_special=False, parse_special=True))
+                return {"tokens":[17]}
+            self.assertEqual(path,"/completion")
+            self.assertEqual(body["logit_bias"],[[17,False]])
+            self.assertNotIn("stop",body)
+            self.assertFalse(body["post_sampling_probs"])
+            return response(body,token=18)
+        for kind in ("long","edit"):
+            with patch.object(first_scores,"post",side_effect=post):
+                result = first_scores.probe("loopback",1,CASES,1,"line-"+kind)
+            self.assertEqual(result["exclude_eom"],17)
+            self.assertEqual(result["group"],kind)
+            for batch in result["batches"]:
+                for row in batch["rows"]:
+                    self.assertTrue(row["newline"])
+                    self.assertEqual(row["chosen"],18)
+                    self.assertEqual(row["top"][0][0],17)
+                    self.assertAlmostEqual(row["gap"],0.01)
+        self.assertEqual(json.dumps(CASES, sort_keys=True),prior)
+
+    def test_line_probe_rejects_bad_marker_or_ignored_bias(self):
+        for tokens in ([],[1,2],[-1],[False]):
+            with patch.object(first_scores,"post",return_value={"tokens":tokens}), self.assertRaises(ValueError):
+                first_scores.probe("loopback",1,CASES,1,"line-edit")
+        req = dict(id_slot=0,prompt="fixture")
+        with self.assertRaises(ValueError):
+            first_scores.sample("fixture",req,response(req),eom=17)
+        self.assertEqual(first_scores.sample("fixture",req,response(req),eom=43)["chosen"],17)
+
     def test_reject_wrong_slot_invalid_greedy_choice_or_invalid_scores(self):
         req = dict(id_slot=0,prompt="fixture")
         for changes in (dict(truncated=True),dict(id_slot=1),dict(completion_probabilities=[])):
