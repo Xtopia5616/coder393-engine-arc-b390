@@ -143,6 +143,8 @@ For long, private prompts with `cache_prompt=false`, early draft updates can be 
 
 Rounding changes can alter generated text. Use `--dense-kv` to select the earlier attention path and update the draft model throughout prefill. The launcher separates the two disk cache directories and detects older parallel libraries automatically.
 
+On this B390, two simultaneous fresh 16K prompts took 57.64 s in rc.4 and 43.64 s in rc.5, including the first token. Generating 64 more tokens per client after restoring the same prompts took 3.53 s and 3.82 s respectively. In four concurrent 512-line chat edits with prompt caching enabled, first submission took 84.97 s and 65.64 s. Both versions passed 9 of 12 strict checks. Resubmitting the same chats took 18.60 s and 18.91 s. These are medians from one machine. See the [measurements and failure cases](../benchmarks/b390-parallel/rc5/README.md).
+
 ## Verification and licensing
 
 See [validation](validation.md) for the native and Python test commands. All 29 local service regression checks matched the historical daily configuration on the test machine. Historical speed comparisons are workload-specific. Model weights are downloaded separately.

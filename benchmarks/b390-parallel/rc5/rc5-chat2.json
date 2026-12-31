@@ -1,0 +1,281 @@
+{
+  "profile": "b390",
+  "version": "1.1.0-rc.5",
+  "runtime": "1.1.0-rc.5",
+  "slots": 2,
+  "cap": null,
+  "fixed": null,
+  "total_ctx": 131072,
+  "unified": true,
+  "expect_auto": true,
+  "checkpoints": 6,
+  "keep_idle": false,
+  "keep_siblings": false,
+  "keep_checkpoints": false,
+  "separate_turns": false,
+  "couple_copy": false,
+  "evict_system": false,
+  "qmax": null,
+  "reference_attention": false,
+  "dense": false,
+  "share": true,
+  "compact_prefill": true,
+  "cold_tail": true,
+  "target": "spellbreak",
+  "complete": true,
+  "files": {
+    "llama-server.exe": "8d4f73368e57181c03b5ab6b6f0dc50f9c2830005c0885420d75dcf7bf44af60",
+    "llama-server-impl.dll": "e7cb1e8b062f518cafcde8276336cb1cc342d7a001e60870180b36173c7cb024",
+    "llama-common.dll": "378a8ca03fa32744fbf517a2e30b09b482a69f575d2bf81d0e797a63ef9eaa8e",
+    "llama.dll": "8b3455c6dc0f5ed82e99f5b1ebd937ece60b11d106624c1ee59e5b21644919c4",
+    "ggml.dll": "4d37992ab66842a049fe49fe1d8fc3a72c9ca0db5e6ff3f4c526073ab9ff9df6",
+    "ggml-base.dll": "ea0fe87e4edd00a8bf1af68e4c0abcf9926609fc0700060219acb2409a0deec3",
+    "ggml-cpu.dll": "8eeb97e80fab8c796fbf7881adca1b2acbfa9db04a87dddef8fb99a41794004d",
+    "ggml-vulkan.dll": "535578c104568fc3e8d9e5be823b7a8e3eba88a2cad9e2d051d98a740471ec19",
+    "mtmd.dll": "0aa8ca35c1555b0425c45b63aa6380bdaca9b6417b45a3405a6e1d1ff0f1370d"
+  },
+  "batches": [
+    {
+      "group": "chat-cold2",
+      "repeat": -1,
+      "wall_s": 45.97075,
+      "sum_tps": 11.83,
+      "first_seen_ms": 34758.24,
+      "missing_first": 0,
+      "median_first_ms": 36007.77,
+      "last_first_ms": 37257.31,
+      "cache_hit_pct": 0.0,
+      "failed": [
+        "chat-cold-invoice"
+      ],
+      "rows": [
+        {
+          "name": "chat-cold-invoice",
+          "group": "chat",
+          "request": "f1ef8b40a7cfc629d88296d9edf633729b2d397de98496dbf70a64699a0706dc",
+          "output": "92f3cf1e7a507af1ef5ad0fe2492c053f6ab9d1b525d6845ef933f2a7083fe6d",
+          "ok": false,
+          "n": 291,
+          "stop": "stop",
+          "cached": 0,
+          "prompt": 8648,
+          "pp_ms": 14945.351,
+          "decode_ms": 28871.566,
+          "first_ms": 34757.27,
+          "wall_ms": 43897.85,
+          "accepted": 236,
+          "proposed": 306,
+          "offset_ms": 0.97,
+          "end_ms": 43903.78
+        },
+        {
+          "name": "chat-cold-lock",
+          "group": "chat",
+          "request": "5c555c5b5496307f3989fe4f66746a0db4d237f841d8bc6bea5c95a194987d56",
+          "output": "0ed263d1a5d1231c5a03709a06669c336056a4d019fda760d68e97bf4df204cc",
+          "ok": true,
+          "n": 253,
+          "stop": "stop",
+          "cached": 0,
+          "prompt": 8694,
+          "pp_ms": 30886.467,
+          "decode_ms": 15004.542,
+          "first_ms": 37257.29,
+          "wall_ms": 45968.52,
+          "accepted": 206,
+          "proposed": 306,
+          "offset_ms": 0.02,
+          "end_ms": 45970.75
+        }
+      ]
+    },
+    {
+      "group": "chat-cold2",
+      "repeat": 0,
+      "wall_s": 44.65954,
+      "sum_tps": 12.45,
+      "first_seen_ms": 31914.59,
+      "missing_first": 0,
+      "median_first_ms": 34002.35,
+      "last_first_ms": 36090.11,
+      "cache_hit_pct": 0.0,
+      "failed": [
+        "chat-cold-invoice"
+      ],
+      "rows": [
+        {
+          "name": "chat-cold-invoice",
+          "group": "chat",
+          "request": "f1ef8b40a7cfc629d88296d9edf633729b2d397de98496dbf70a64699a0706dc",
+          "output": "92f3cf1e7a507af1ef5ad0fe2492c053f6ab9d1b525d6845ef933f2a7083fe6d",
+          "ok": false,
+          "n": 297,
+          "stop": "stop",
+          "cached": 0,
+          "prompt": 8648,
+          "pp_ms": 14040.805,
+          "decode_ms": 27343.402,
+          "first_ms": 31914.58,
+          "wall_ms": 41500.35,
+          "accepted": 244,
+          "proposed": 375,
+          "offset_ms": 0.01,
+          "end_ms": 41508.36
+        },
+        {
+          "name": "chat-cold-lock",
+          "group": "chat",
+          "request": "5c555c5b5496307f3989fe4f66746a0db4d237f841d8bc6bea5c95a194987d56",
+          "output": "0ed263d1a5d1231c5a03709a06669c336056a4d019fda760d68e97bf4df204cc",
+          "ok": true,
+          "n": 259,
+          "stop": "stop",
+          "cached": 0,
+          "prompt": 8694,
+          "pp_ms": 28462.87,
+          "decode_ms": 16082.979,
+          "first_ms": 36089.32,
+          "wall_ms": 44658.17,
+          "accepted": 210,
+          "proposed": 342,
+          "offset_ms": 0.79,
+          "end_ms": 44659.54
+        }
+      ]
+    },
+    {
+      "group": "chat-cold2",
+      "repeat": 1,
+      "wall_s": 44.40457,
+      "sum_tps": 12.52,
+      "first_seen_ms": 32188.34,
+      "missing_first": 0,
+      "median_first_ms": 34245.35,
+      "last_first_ms": 36302.35,
+      "cache_hit_pct": 0.0,
+      "failed": [
+        "chat-cold-invoice"
+      ],
+      "rows": [
+        {
+          "name": "chat-cold-invoice",
+          "group": "chat",
+          "request": "f1ef8b40a7cfc629d88296d9edf633729b2d397de98496dbf70a64699a0706dc",
+          "output": "92f3cf1e7a507af1ef5ad0fe2492c053f6ab9d1b525d6845ef933f2a7083fe6d",
+          "ok": false,
+          "n": 297,
+          "stop": "stop",
+          "cached": 0,
+          "prompt": 8648,
+          "pp_ms": 14488.31,
+          "decode_ms": 26789.853,
+          "first_ms": 32188.33,
+          "wall_ms": 41398.53,
+          "accepted": 244,
+          "proposed": 375,
+          "offset_ms": 0.01,
+          "end_ms": 41400.54
+        },
+        {
+          "name": "chat-cold-lock",
+          "group": "chat",
+          "request": "5c555c5b5496307f3989fe4f66746a0db4d237f841d8bc6bea5c95a194987d56",
+          "output": "0ed263d1a5d1231c5a03709a06669c336056a4d019fda760d68e97bf4df204cc",
+          "ok": true,
+          "n": 259,
+          "stop": "stop",
+          "cached": 0,
+          "prompt": 8694,
+          "pp_ms": 28854.229,
+          "decode_ms": 15428.874,
+          "first_ms": 36301.44,
+          "wall_ms": 44403.33,
+          "accepted": 210,
+          "proposed": 342,
+          "offset_ms": 0.91,
+          "end_ms": 44404.57
+        }
+      ]
+    },
+    {
+      "group": "chat-cold2",
+      "repeat": 2,
+      "wall_s": 43.48916,
+      "sum_tps": 12.78,
+      "first_seen_ms": 31630.18,
+      "missing_first": 0,
+      "median_first_ms": 33687.5,
+      "last_first_ms": 35744.82,
+      "cache_hit_pct": 0.0,
+      "failed": [
+        "chat-cold-invoice"
+      ],
+      "rows": [
+        {
+          "name": "chat-cold-invoice",
+          "group": "chat",
+          "request": "f1ef8b40a7cfc629d88296d9edf633729b2d397de98496dbf70a64699a0706dc",
+          "output": "92f3cf1e7a507af1ef5ad0fe2492c053f6ab9d1b525d6845ef933f2a7083fe6d",
+          "ok": false,
+          "n": 297,
+          "stop": "stop",
+          "cached": 0,
+          "prompt": 8648,
+          "pp_ms": 14030.179,
+          "decode_ms": 26407.941,
+          "first_ms": 31629.9,
+          "wall_ms": 40514.6,
+          "accepted": 244,
+          "proposed": 375,
+          "offset_ms": 0.28,
+          "end_ms": 40516.09
+        },
+        {
+          "name": "chat-cold-lock",
+          "group": "chat",
+          "request": "5c555c5b5496307f3989fe4f66746a0db4d237f841d8bc6bea5c95a194987d56",
+          "output": "0ed263d1a5d1231c5a03709a06669c336056a4d019fda760d68e97bf4df204cc",
+          "ok": true,
+          "n": 259,
+          "stop": "stop",
+          "cached": 0,
+          "prompt": 8694,
+          "pp_ms": 28307.087,
+          "decode_ms": 15104.742,
+          "first_ms": 35744.81,
+          "wall_ms": 43488.78,
+          "accepted": 209,
+          "proposed": 339,
+          "offset_ms": 0.01,
+          "end_ms": 43489.16
+        }
+      ]
+    }
+  ],
+  "gpu_process": {
+    "samples": 178,
+    "first": {
+      "shared_bytes": 16317247488,
+      "dedicated_bytes": 0,
+      "committed_bytes": 16317247488
+    },
+    "peak": {
+      "shared_bytes": 16612524032,
+      "dedicated_bytes": 0,
+      "committed_bytes": 16612524032
+    },
+    "interval_s": 1
+  },
+  "min_free_mib": 1046,
+  "ready_s": 22.51,
+  "ctx": 65536,
+  "dispatch": {
+    "compact_prefill": true,
+    "mixed_graphs": 64,
+    "deferred_batches": 44,
+    "deferred_tokens": 22528,
+    "deferred_by_slot": {
+      "0": 22528
+    }
+  }
+}
