@@ -84,7 +84,7 @@ GROUPS = {
 }
 # A one-slot server can queue a two-client burst. To measure the cost of
 # reserving an idle slot, keep just the first client and its original scorer.
-for group in ("short", "code", "edit", "chat", "long", "chat-cold2"):
+for group in ("short", "code", "edit", "chat", "long", "chat-cold2", "chat-cache2", "chat-long", "chat-follow"):
     GROUPS["solo-" + group.removesuffix("2")] = GROUPS[group][:1]
 
 CHAT_EDITS = ("chat-work-", "chat-cold-", "chat-cache-")
@@ -302,7 +302,7 @@ def cold_cancellation(base, log):
 
 def params(args, port):
     cmd, env = run.command(port=port, context=args.context, server=args.server, spellbreak=not args.original,
-                           slots=args.slots)
+                           slots=args.slots, cache_ram=args.cache_ram)
     for option in ("share", "unified"):
         if getattr(args, option) is None:
             setattr(args, option, args.slots > 1 and not args.fixed)
@@ -390,8 +390,11 @@ def execute(args):
     check(not args.fold_test or (args.slots in (2,4) and args.context//args.slots >= 4096),
           "Fold probe needs multiple slots with 4096 tokens per slot")
     check(len(set(args.groups)) == len(args.groups), "Duplicate groups")
-    if args.peer_history or any(name.startswith(("chat-cold-", "chat-cache-")) for g in args.groups for name in GROUPS[g]):
-        check(args.context//args.slots > 8192, "Long chat edits need more than 8K per slot")
+    names = [name for group in args.groups for name in GROUPS[group]]
+    if args.peer_history or any(name.startswith(("chat-cold-", "chat-cache-", "chat-key", "key")) for name in names):
+        check(args.context//args.slots > 8192, "Long inputs need more than 8K per slot")
+    if any(name.startswith(("work-", "chat-work-")) for name in names):
+        check(args.context//args.slots > 4096, "256-line histories need more than 4K per slot")
     args.out.mkdir(exist_ok=True, parents=True)
     path = args.out / "run.json"
     check(not path.exists(), "Choose a fresh --out folder")
@@ -405,6 +408,7 @@ def execute(args):
     info = dict(profile="b390", version=run.version(), runtime=run.runtime_version(cmd[0]),
                 slots=args.slots, cap=args.cap, fixed=args.fixed,
                 total_ctx=args.context, unified=args.unified, expect_auto=not args.fixed,
+                cache_ram_mib=int(cmd[cmd.index("--cache-ram")+1]),
                 checkpoints=int(cmd[cmd.index("--ctx-checkpoints")+1]),
                 keep_idle="--no-cache-idle-slots" in cmd, keep_siblings=args.keep_siblings,
                 keep_checkpoints=args.keep_checkpoints, separate_turns=args.separate_turns,
@@ -469,7 +473,9 @@ def execute(args):
                 print("hot cache", info["hot_cache"]["ok"], "misses", info["hot_cache"]["misses"], flush=True)
             if peers_enabled:
                 cases = peer_inputs(base, args.peer_history)
-                peers = probe_peers(base, args.slots, cases, length=args.peer_length, decode=args.peer_decode)
+                info["peer_primed"] = args.peer_history is not None
+                peers = probe_peers(base, args.slots, cases, length=args.peer_length, decode=args.peer_decode,
+                                   prime=info["peer_primed"])
                 info["peers"] = peers
                 print("masked peers", peers["ok"], "missing", peers["missing"], "spread",
                       max(g["spread"] for g in peers["groups"]), flush=True)
@@ -491,6 +497,8 @@ def parser():
     p.add_argument("--stagger-test", action="store_true", help="insert a cold request during ongoing decoding; uses --runs")
     p.add_argument("--couple-copy", action="store_true", help="keep the shared draft cap for eligible local matches")
     p.add_argument("--checkpoints", type=int, choices=range(0, 13), help="override the per-context checkpoint limit")
+    p.add_argument("--cache-ram", type=int, choices=run.CACHE_RAM_MIB, default=run.CACHE_RAM_MIB[-1],
+                   help="RAM budget for saved prompts in MiB, separate from the active KV window")
     p.add_argument("--keep-idle", action="store_true", help="keep idle slots in unified KV between calls")
     p.add_argument("--keep-siblings", action="store_true", help="keep similar prompts as separate RAM entries")
     p.add_argument("--keep-checkpoints", action="store_true", help="skip coalescing nearby RAM checkpoints")

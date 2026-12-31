@@ -185,7 +185,14 @@ def compare(runs):
             cancel = run["cancellation"]
             checks["cancellation"] = cancel.get("donor_ended_early") is True and \
                 cancel.get("peer", {}).get("ok") is True and cancel.get("reused", {}).get("failed") == []
+        # Before --cache-ram was exposed, this benchmark always launched with 1024 MiB.
+        budget = run.get("cache_ram_mib", 1024)
+        require(type(budget) is int and budget > 0, "Invalid prompt cache budget")
+        cache = run.get("dispatch", {}).get("prompt_cache")
+        if cache:
+            require(cache.get("limit_mib") == budget, "Prompt cache budget differs from the server log")
         result = dict(slots=run["slots"], runtime=run.get("runtime"), ctx=run["ctx"], checks=checks,
+                      cache_ram_mib=budget,
                       ready_s=run.get("ready_s"), min_free_mib=run.get("min_free_mib"),
                       repeats=len(measured), warmup_failed=warm_failures, groups={})
         if "batch_size" in run:
@@ -234,15 +241,16 @@ def compare(runs):
 
 
 def render(report):
-    print("| batch | runtime | slots | clients | passed/checked | ungraded | median s | speedup | tokens/s | last first ms | "
+    print("| batch | runtime | slots | cache MiB | clients | passed/checked | ungraded | median s | speedup | tokens/s | last first ms | "
           "p95 first ms | missing first |")
-    print("|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
+    print("|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
     for group in report["runs"][0]["groups"]:
         for run in report["runs"]:
             row = run["groups"][group]
             first = row["last_first_ms"]
             factor = "-" if row["speedup"] is None else f'{row["speedup"]:.2f}x'
-            print(f'| {group} | {run.get("runtime") or "-"} | {run["slots"]} | {row["clients"]} | '
+            print(f'| {group} | {run.get("runtime") or "-"} | {run["slots"]} | '
+                  f'{run["cache_ram_mib"]} | {row["clients"]} | '
                   f'{row["passed"]}/{row["checked"]} | '
                   f'{row["ungraded"]} | {row["wall_s"]:.3f} | {factor} | '
                   f'{row["sum_tps"]:.2f} | {round(first) if first is not None else "-"} | '

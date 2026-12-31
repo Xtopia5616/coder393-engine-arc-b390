@@ -44,7 +44,22 @@ def compare_peers(samples, cases, slots, tolerance=0.0001, *, steps=1):
                 ok=not missing and not any(g["ok"] is False for g in groups))
 
 
-def probe(base, slots, cases, *, length=None, decode=False):
+def prime_slots(base, slots, excluded):
+    """Reset LRU order using pinned, disjoint one-token prompts before the actual array."""
+    # A long target can keep winning prompt similarity even with cache_prompt
+    # disabled. Start every slot with a token not used to start any test input.
+    token = next(i for i in range(10, 256) if i not in excluded)
+    for slot in range(slots):
+        req = dict(id_slot=slot, prompt=[token], n_predict=1, cache_prompt=False, seed=42,
+                   temperature=0, ignore_eos=True, stream=False)
+        reply = post(base, "/completion", req)
+        tm = reply["timings"]
+        check(reply["id_slot"] == slot and not reply.get("truncated") and
+              (tm["prompt_n"], tm["cache_n"], tm["predicted_n"]) == (1, 0, 1),
+              "Could not prime the requested physical slot")
+
+
+def probe(base, slots, cases, *, length=None, decode=False, prime=False):
     """Change the other rows. Optionally compare the first incremental decode as well."""
     check(slots in (2, 4), "Peer tests require 2 or 4 slots")
     size = length or (137 if slots == 2 else 67)
@@ -65,6 +80,7 @@ def probe(base, slots, cases, *, length=None, decode=False):
         peers.append((tokens * (size//len(tokens) + 1))[:size])
     rows = []
     targets = {name: tokenize(text, True) for name, text in cases.items()}
+    excluded = {tokens[0] for tokens in (*targets.values(), *peers)} if prime else set()
     positions = [(name, i) for name in cases for i in range(slots)]
     for attempt in range(3):
         # Repeating a peer can pin it to the same slot by prompt similarity.
@@ -75,6 +91,8 @@ def probe(base, slots, cases, *, length=None, decode=False):
         for name, position in positions:
             target = targets[name]
             for pattern in order:
+                if prime:
+                    prime_slots(base, slots, excluded)
                 prompts = [pattern] * (slots-1)
                 prompts.insert(position, target)
                 # One array request avoids arrival jitter between HTTP clients.

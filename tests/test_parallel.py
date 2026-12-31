@@ -74,6 +74,50 @@ class PeerTest(unittest.TestCase):
     def test_peer_retry_covers_prompt_similarity_before_lru(self):
         self._retry(True)
 
+    def test_long_peer_probe_resets_similarity_without_counting_setup_predictions(self):
+        for count in (2, 4):
+            ready = []
+            groups = []
+
+            def schedule(_base, path, body):
+                if path == "/tokenize":
+                    return {"tokens": list(body["content"].encode())}
+                self.assertEqual(path, "/completion")
+                self.assertIs(body["cache_prompt"], False)
+                if "id_slot" in body:
+                    slot = body["id_slot"]
+                    self.assertEqual(slot, len(ready))
+                    self.assertEqual(len(body["prompt"]), 1)
+                    self.assertNotIn(body["prompt"][0], (10, 11))
+                    self.assertEqual(body["n_predict"], 1)
+                    ready.append(slot)
+                    return dict(id_slot=slot, timings=dict(cache_n=0, prompt_n=1, predicted_n=1))
+                self.assertEqual(ready, list(range(count)))
+                self.assertEqual(len(body["prompt"]), count)
+                self.assertEqual(body["n_predict"], 2)
+                top = [{"id": i, "logprob": -i} for i in range(6)]
+                prob = dict(id=0, top_logprobs=top)
+                replies = [dict(id_slot=i, timings=dict(cache_n=0, prompt_n=len(p), predicted_n=2),
+                                completion_probabilities=[prob, prob])
+                           for i, p in zip(ready, body["prompt"], strict=True)]
+                groups.append(body["prompt"])
+                ready.clear()
+                return replies
+
+            with patch.object(peer_isolation, "post", side_effect=schedule):
+                result = peer_isolation.probe("local", count, {"a":"\ntext", "b":"\vtext"},
+                                              length=513, decode=True, prime=True)
+            self.assertTrue(result["ok"])
+            self.assertEqual(len(groups), 10*count)
+            self.assertEqual(len(result["samples"]), 20*count)
+            self.assertTrue(all(g["variants"] == 4 for g in result["groups"]))
+
+    def test_peer_priming_rejects_wrong_slot_or_reuse(self):
+        for slot, cached in ((1, 0), (0, 1)):
+            response = dict(id_slot=slot, timings=dict(cache_n=cached, prompt_n=1, predicted_n=1))
+            with patch.object(peer_isolation, "post", return_value=response), self.assertRaisesRegex(ValueError, "prime"):
+                peer_isolation.prime_slots("local", 2, set())
+
     def _retry(self, similarity):
         turn = 0
         last = None
@@ -440,8 +484,10 @@ class ConcurrentMeasurementTests(unittest.TestCase):
             self.assertEqual((args.peer_length, args.peer_decode, args.checkpoints), (7, True, 0))
 
     def test_idle_slot_controls_send_exactly_one_existing_request(self):
-        singles = ("solo-short", "solo-code", "solo-edit", "solo-chat", "solo-long", "solo-chat-cold")
-        names = ("notice", "invoice", "market", "east", "key0", "chat-cold-invoice")
+        singles = ("solo-short", "solo-code", "solo-edit", "solo-chat", "solo-long", "solo-chat-cold",
+                   "solo-chat-cache", "solo-chat-long", "solo-chat-follow")
+        names = ("notice", "invoice", "market", "east", "key0", "chat-cold-invoice",
+                 "chat-cache-invoice", "chat-key0", "chat-key2")
         parsed = bench.parser().parse_args(["--out", "ignored", "--slots", "2", "--groups", *singles])
         self.assertEqual([bench.GROUPS[k] for k in parsed.groups], [(n,) for n in names])
 
@@ -492,9 +538,17 @@ class ConcurrentMeasurementTests(unittest.TestCase):
             self.assertEqual(cold["output"], cached["output"])
 
     def test_too_small_context_rejected_for_all_long_chat_groups(self):
-        for key in ("chat-cold2", "chat-cold4", "solo-chat-cold", "chat-cache2", "chat-cache4"):
+        for key in ("chat-cold2", "chat-cold4", "solo-chat-cold", "chat-cache2", "chat-cache4",
+                    "solo-chat-cache", "solo-chat-long", "solo-chat-follow", "long", "follow", "chat-four"):
             args = bench.parser().parse_args(["--out","ignored","--slots","2","--context","16384","--groups",key])
             with patch.object(bench, "check_idle"), self.assertRaisesRegex(ValueError, "8K per slot"):
+                bench.execute(args)
+
+    def test_reject_truncated_work_logs_before_starting_the_server(self):
+        for group in ("work2", "work4", "chat-work2", "chat-work4"):
+            args = bench.parser().parse_args(["--out", "ignored", "--slots", "4", "--context", "16384",
+                                              "--groups", group])
+            with patch.object(bench, "check_idle"), self.assertRaisesRegex(ValueError, "4K per slot"):
                 bench.execute(args)
 
     def test_long_peer_uses_server_template_and_keeps_short_controls(self):
@@ -647,6 +701,27 @@ class ConcurrentMeasurementTests(unittest.TestCase):
             self.assertEqual(args.dense, slots > 1 and "CODER_B390_PREFILL_ROWS" not in run.command(slots=slots)[1])
             self.assertEqual(args.share, slots > 1)
             self.assertEqual(args.unified, slots > 1)
+
+    def test_cache_budget_leaves_slot_size_and_command_profile_intact(self):
+        for mib in run.CACHE_RAM_MIB:
+            args = bench.parser().parse_args(["--out", "unused", "--slots", "4", "--cache-ram", str(mib)])
+            cmd, env = bench.params(args, 8765)
+            self.assertEqual((cmd, env), run.command(port=8765, slots=4, spellbreak=True, cache_ram=mib))
+            self.assertEqual(cmd[cmd.index("--kv-unified-per-slot")+1], "32768")
+
+    def test_memory_comparison_labels_budgets_and_checks_server_limit(self):
+        before, after = self.example(2), self.example(2)
+        after.update(cache_ram_mib=512, dispatch={"prompt_cache": {"limit_mib": 512.0}})
+        report = report_parallel.compare([before, after])
+        self.assertEqual([q["cache_ram_mib"] for q in report["runs"]], [1024, 512])
+        output = io.StringIO()
+        with redirect_stdout(output):
+            report_parallel.render(report)
+        for limit in (1024, 512):
+            self.assertIn(f"| 2 | {limit} | 2 |", output.getvalue())
+        for bad in (True, -1, 1024, 512.0, "512"):
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "cache budget"):
+                report_parallel.compare([dict(after, cache_ram_mib=bad)])
 
     def test_explicit_attention_controls_do_not_use_compact_prefill(self):
         def options(*flags):
