@@ -1,0 +1,116 @@
+--- a/engine/src/ggml/src/ggml-vulkan/b390/v33_runtime.h
++++ b/engine/src/ggml/src/ggml-vulkan/b390/v33_runtime.h
+@@ -10,7 +10,47 @@
+ #include <cstdlib>
+ #include <cstring>
+ 
++#ifndef NOMINMAX
++#define NOMINMAX
++#endif
++#ifndef WIN32_LEAN_AND_MEAN
++#define WIN32_LEAN_AND_MEAN
++#endif
++#include <windows.h>
++
+ namespace iq_v33 {
++// Temporary timing probe. Read a request number and one selection bit from
++// a 4-byte, read-only mapping that lives only for this benchmark process.
++// Only the Python driver writes it, between completed /completion calls.
++struct crossover_tag {
++    const volatile DWORD * word = nullptr;
++    crossover_tag() {
++        const char * name = std::getenv("CODER_B390_TEST_PAIR");
++        if (!name || !*name) return;
++        HANDLE h = OpenFileMappingA(FILE_MAP_READ, FALSE, name);
++        if (!h) return;
++        word = static_cast<const volatile DWORD *>(MapViewOfFile(h, FILE_MAP_READ, 0, 0, sizeof(DWORD)));
++        CloseHandle(h);
++    }
++    ~crossover_tag() {
++        if (word) UnmapViewOfFile(const_cast<const DWORD *>(word));
++    }
++};
++
++static bool paired_variant(uint32_t n, bool down) {
++    static const crossover_tag control;
++    if (!control.word) return false;
++    const uint32_t word = *control.word;
++    static std::atomic<uint32_t> seen[2] = {};
++    // One trace per family per request. Only paired measurements that
++    // hit the requested dispatch width are eligible for comparison.
++    if (seen[down].exchange(word, std::memory_order_relaxed) != word) {
++        GGML_LOG_INFO("B390 pair %s step=%u n=%u selected=%u\n",
++                      down ? "q3k" : "iq3s", word >> 1, n, word & 1u);
++    }
++    return (word & 1u) != 0;
++}
++
+ struct push_t { uint32_t M, N, K, bscale_off; };
+ 
+ struct pipes_t {
+@@ -24,6 +64,7 @@
+     vk_pipeline dp4av[8];   // 1..7
+     vk_pipeline dp4am_8;
+     bool batch_gemm = false;
++    vk_pipeline prior_16, prior_32;
+     vk_pipeline cmi8_16;
+     vk_pipeline cmi8_32;
+     vk_pipeline cmi8_64;
+@@ -109,11 +150,13 @@
+     up->batch_gemm = mode() == 2 && rows && std::strcmp(rows, "1") == 0 && slots &&
+         (std::strcmp(slots, "2") == 0 || std::strcmp(slots, "4") == 0) && !std::getenv("CODER_B390_NO_BATCH_GEMM");
+     if (up->batch_gemm) {
++        up->prior_16  = mk(dev, "v33_cmi8_16",    spv_cmi8_64x16, sizeof(spv_cmi8_64x16), 4);
+         up->cmi8_16 = mk(dev, "b390_cmi8_16", spv_b390_cmi8_32x16, sizeof(spv_b390_cmi8_32x16), 4);
+     } else {
+         up->cmi8_16  = mk(dev, "v33_cmi8_16",    spv_cmi8_64x16, sizeof(spv_cmi8_64x16), 4);
+     }
+     if (up->batch_gemm) {
++        up->prior_32  = mk(dev, "v33_cmi8_32",    spv_cmi8_64x32, sizeof(spv_cmi8_64x32), 4);
+         up->cmi8_32 = mk(dev, "b390_cmi8_32", spv_b390_cmi8_32x32, sizeof(spv_b390_cmi8_32x32), 4);
+     } else {
+         up->cmi8_32  = mk(dev, "v33_cmi8_32",    spv_cmi8_64x32, sizeof(spv_cmi8_64x32), 4);
+@@ -238,20 +281,14 @@
+         if (N <= 7) { p = ps.dp4av[N]; gx = M / 4u; }
+         else if (N == 8) { p = ps.dp4am_8; gx = M / 16u; }
+         else if (N <= 16) {
+-            p = ps.cmi8_16;
+-            gx = M / (ps.batch_gemm ? 32u : 64u);
+-            static std::atomic_flag seen = ATOMIC_FLAG_INIT;
+-            if (ps.batch_gemm && !seen.test_and_set(std::memory_order_relaxed)) {
+-                GGML_LOG_INFO("B390 batch GEMM %s n=%u\n", p->name.c_str(), N);
+-            }
++            const bool use_new = ps.batch_gemm && paired_variant(N, false);
++            p = ps.batch_gemm && !use_new ? ps.prior_16 : ps.cmi8_16;
++            gx = M / (use_new ? 32u : 64u);
+         }
+         else if (N <= 32) {
+-            p = ps.cmi8_32;
+-            gx = M / (ps.batch_gemm ? 32u : 64u);
+-            static std::atomic_flag seen = ATOMIC_FLAG_INIT;
+-            if (ps.batch_gemm && !seen.test_and_set(std::memory_order_relaxed)) {
+-                GGML_LOG_INFO("B390 batch GEMM %s n=%u\n", p->name.c_str(), N);
+-            }
++            const bool use_new = ps.batch_gemm && paired_variant(N, false);
++            p = ps.batch_gemm && !use_new ? ps.prior_32 : ps.cmi8_32;
++            gx = M / (use_new ? 32u : 64u);
+         }
+         else if (N <= 64) { p = ps.cmi8_64; gx = M / 128u; }
+         else { p = ps.cmi8_128; gx = M / 128u; }
+@@ -408,14 +445,14 @@
+             if (N <= 16) { p = ps.q3k_cmf_16; gx = M / 128u; }
+             else if (N <= 32) { p = ps.q3k_cmf_32; gx = M / 64u; }
+             else { p = ps.q3k_cmf_64; gx = M / 64u; }
+-        } else if (ps.q3k_batch_16 && K == 19968 && M == 6656 && N > 8 && N <= 16) {
++        } else if (ps.q3k_batch_16 && K == 19968 && M == 6656 && N > 8 && N <= 16 && paired_variant(N, true)) {
+             p = ps.q3k_batch_16;
+             gx = M / 64u;
+             static std::atomic_flag seen = ATOMIC_FLAG_INIT;
+             if (!seen.test_and_set(std::memory_order_relaxed)) {
+                 GGML_LOG_INFO("B390 batch GEMM %s n=%u\n", p->name.c_str(), N);
+             }
+-        } else if (ps.q3k_batch_32 && K == 19968 && M == 6656 && N > 16 && N <= 32) {
++        } else if (ps.q3k_batch_32 && K == 19968 && M == 6656 && N > 16 && N <= 32 && paired_variant(N, true)) {
+             p = ps.q3k_batch_32;
+             gx = M / 64u;
+             static std::atomic_flag seen = ATOMIC_FLAG_INIT;
