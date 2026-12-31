@@ -1,10 +1,9 @@
 // Dispatch the same SPIR-V as ggml-vulkan on a small, synthetic Q4_0 cache.
 // No model, server, shader reimplementation on the device or inference logs.
 #include "v46_spv.h"
-#include <vulkan/vulkan.hpp>
+#include "vulkan_case.h"
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -16,8 +15,6 @@
 namespace {
 constexpr uint32_t nq = 257, kv = 512, heads = 2, capacity = 768, tile = 128;
 constexpr uint32_t blocks = 4, stride = blocks * 9, width = 128;
-constexpr auto storage = vk::BufferUsageFlagBits::eStorageBuffer;
-constexpr auto compute = vk::ShaderStageFlagBits::eCompute;
 
 struct fixture {
     uint16_t k[capacity][heads][blocks][9];
@@ -110,103 +107,22 @@ void verify(const fixture & f) {
     if (wrong_scales || wrong_bytes) throw std::runtime_error("Q4_0 row packing differs from CPU reference");
 }
 
-void dispatch(vk::PhysicalDevice gpu, fixture & f) {
-    auto families = gpu.getQueueFamilyProperties();
-    uint32_t family = 0;
-    while (family < families.size() && !(families[family].queueFlags & vk::QueueFlagBits::eCompute)) ++family;
-    if (family == families.size()) throw std::runtime_error("No compute queue");
-    float priority = 1;
-    vk::DeviceQueueCreateInfo queue_info({}, family, 1, &priority);
-    vk::PhysicalDeviceFeatures features;
-    features.shaderInt16 = true;
-    vk::PhysicalDeviceVulkan13Features v13;
-    v13.maintenance4 = true;
-    vk::PhysicalDevice16BitStorageFeatures s16;
-    s16.storageBuffer16BitAccess = true;
-    s16.pNext = &v13;
-    vk::DeviceCreateInfo device_info({}, 1, &queue_info);
-    device_info.pNext = &s16;
-    device_info.pEnabledFeatures = &features;
-    auto device = gpu.createDeviceUnique(device_info);
-    const auto queue = device->getQueue(family, 0);
-
-    vk::UniqueDeviceMemory memory;
-    auto buffer = device->createBufferUnique({{}, sizeof(f), storage});
-    const auto req = device->getBufferMemoryRequirements(*buffer);
-    const auto props = gpu.getMemoryProperties();
-    auto flags = vk::MemoryPropertyFlagBits::eHostVisible | vk::MemoryPropertyFlagBits::eHostCoherent;
-    for (uint32_t i = 0; i < props.memoryTypeCount; ++i) {
-        if ((req.memoryTypeBits & (1u<<i)) && (props.memoryTypes[i].propertyFlags & flags) == flags) {
-            memory = device->allocateMemoryUnique({req.size, i});
-            break;
-        }
-    }
-    if (!memory) throw std::runtime_error("No coherent memory");
-    device->bindBufferMemory(*buffer, *memory, 0);
-    std::memcpy(device->mapMemory(*memory, 0, sizeof(f)), &f, sizeof(f));
-    device->unmapMemory(*memory);
-
-    constexpr auto type = vk::DescriptorType::eStorageBuffer;
-#define FIELD(member) vk::DescriptorBufferInfo(*buffer, offsetof(fixture, member), sizeof(f.member))
-    const vk::DescriptorBufferInfo bindings[] = {
-        FIELD(k), FIELD(v), FIELD(mask), FIELD(ko), FIELD(vo), FIELD(scales), FIELD(map)
-    };
+void exercise(vk::PhysicalDevice gpu) {
+    auto f = std::make_unique<fixture>();
+    prepare(*f);
+#define FIELD(member) {offsetof(fixture, member), sizeof(f->member)}
+    b390_test::kernel kernel(gpu, sizeof(*f),
+                             {FIELD(k), FIELD(v), FIELD(mask), FIELD(ko), FIELD(vo), FIELD(scales), FIELD(map)},
+                             spv_b390_kv_i8_rows);
 #undef FIELD
-    constexpr uint32_t count = sizeof(bindings)/sizeof(bindings[0]);
-    std::array<vk::DescriptorSetLayoutBinding, count> descriptions{};
-    for (uint32_t i = 0; i < count; ++i) descriptions[i] = vk::DescriptorSetLayoutBinding(i, type, 1, compute);
-    auto layout = device->createDescriptorSetLayoutUnique({{}, count, descriptions.data()});
-    vk::DescriptorPoolSize pool_size(type, count);
-    auto pool = device->createDescriptorPoolUnique({{}, 1, 1, &pool_size});
-    const auto set = device->allocateDescriptorSets({*pool, 1, &*layout})[0];
-    for (uint32_t i = 0; i < count; ++i) {
-        vk::WriteDescriptorSet write(set, i, 0, 1, type, nullptr, &bindings[i]);
-        device->updateDescriptorSets(1, &write, 0, nullptr);
-    }
-
     // The last four words are float scale (unused), has_mask, physical extent and padding.
     const uint32_t pc[] = {nq, kv, 32, heads, 16, 0, 0, kv,
                            heads*stride, stride, heads*stride, stride, 0, 3, capacity, 0};
-    vk::PushConstantRange range(compute, 0, sizeof(pc));
-    auto pl = device->createPipelineLayoutUnique({{}, 1, &*layout, 1, &range});
-    auto module = device->createShaderModuleUnique({{}, sizeof(spv_b390_kv_i8_rows), spv_b390_kv_i8_rows});
-    vk::PipelineShaderStageCreateInfo stage({}, compute, *module, "main");
-    auto pipeline = device->createComputePipelineUnique({}, {{}, stage, *pl}).value;
-    auto commands = device->createCommandPoolUnique({{}, family});
-    auto cb = device->allocateCommandBuffers({*commands, vk::CommandBufferLevel::ePrimary, 1})[0];
-    cb.begin(vk::CommandBufferBeginInfo{});
-    cb.bindPipeline(vk::PipelineBindPoint::eCompute, *pipeline);
-    cb.bindDescriptorSets(vk::PipelineBindPoint::eCompute, *pl, 0, 1, &set, 0, nullptr);
-    cb.pushConstants(*pl, compute, 0, sizeof(pc), pc);
-    cb.dispatch(kv/tile, heads, 1);
-    vk::MemoryBarrier done(vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eHostRead);
-    cb.pipelineBarrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eHost,
-                       {}, 1, &done, 0, nullptr, 0, nullptr);
-    cb.end();
-    vk::SubmitInfo submit;
-    submit.setCommandBuffers(cb);
-    queue.submit(submit);
-    queue.waitIdle();
-    std::memcpy(&f, device->mapMemory(*memory, 0, sizeof(f)), sizeof(f));
-    device->unmapMemory(*memory);
+    kernel.run(*f, pc, kv/tile, heads, 1);
+    verify(*f);
 }
 } // namespace
 
-int main() try {
-    vk::ApplicationInfo app("test_pack_rows", 1, nullptr, 0, VK_API_VERSION_1_3);
-    auto instance = vk::createInstanceUnique({{}, &app});
-    for (auto gpu : instance->enumeratePhysicalDevices()) {
-        const auto props = gpu.getProperties();
-        if (props.vendorID != 0x8086 || !std::strstr(props.deviceName.data(), "B390")) continue;
-        std::puts(props.deviceName.data());
-        auto data = std::make_unique<fixture>();
-        prepare(*data);
-        dispatch(gpu, *data);
-        verify(*data);
-        return 0;
-    }
-    throw std::runtime_error("This test requires an Intel Arc B390");
-} catch (const std::exception & e) {
-    std::fprintf(stderr, "%s\n", e.what());
-    return 1;
+int main() {
+    return b390_test::on_device("test_pack_rows", exercise);
 }
