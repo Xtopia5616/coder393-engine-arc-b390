@@ -12,6 +12,48 @@ ORDER = ["short", "code", "edit", "chat", "generate", "four", "mixed", "isolate4
 
 
 class BenchmarkDataTests(unittest.TestCase):
+    def test_rc4_staggered_runs_measure_overlapping_streams_and_same_cold_requests(self):
+        folder = DATA/"rc4"
+        files = json.loads((folder/"slots-2.json").read_bytes())["files"]
+        expected = {
+            "2-512": (785, 5059), "2-256": (1335, 9184), "2-128": (1076, 14019),
+            "4-512": (880, 6002), "4-256": (1061, 8043), "4-128": (1022, 15174),
+            "2-512-b": (866, 5267), "2-256-b": (984, 7080),
+            "2-768": (3391, 7047), "2-1024": (4740, 7523),
+            "4-768": (3162, 7204), "4-1024": (4470, 7448),
+        }
+        requests = {}
+        outcomes = [0,0,0]
+        for name, times in expected.items():
+            with self.subTest(name=name):
+                d = json.loads((folder/("stagger-"+name+".json")).read_bytes())
+                slots, size = map(int, name.split("-")[:2])
+                self.assertEqual((d["slots"],d["batch_size"],d["files"]), (slots,size,files))
+                self.assertEqual(d.get("ub512_mode",1), 1 if size<=512 else 2)
+                bursts = d["staggered"]["batches"]
+                self.assertEqual(len(bursts),6)
+                for b in bursts:
+                    for r in b["rows"]:
+                        # The serialized request includes id_slot. The arriving
+                        # request moves from slot 1 to slot 3 in the wider run.
+                        key = (r["name"],r["slot"])
+                        self.assertEqual(r["request"],requests.setdefault(key,r["request"]))
+                        self.assertEqual(r["cached"],0)
+                        self.assertLessEqual(r["offset_ms"], r["end_ms"])
+                    self.assertEqual(b["rows"][-1]["prompt"],2972 if b["follower"]=="prefix0" else 177)
+                report = report_parallel.compare([d])
+                self.assertTrue(report["ok"])
+                result = report["runs"][0]["staggered"]
+                for follower, row in result.items():
+                    self.assertEqual((row["runs"],row["overlapping"],row["passed"]),(3,3,3))
+                    self.assertEqual(row["correct"],row["checked"])
+                    self.assertEqual(row["checked"]+row["ungraded"],3*slots)
+                    for i, field in enumerate(("passed","correct","ungraded")):
+                        outcomes[i] += row[field]
+                long = result["prefix0"]
+                self.assertEqual((round(long["max_gap_ms"]),round(long["follower_first_ms"])),times)
+        self.assertEqual(outcomes,[72,123,81])
+
     def test_rc3_raw_histories_keep_empty_answers_and_distinguish_stop_reasons(self):
         runs = [json.loads((DATA/"rc3"/f"work-{n}.json").read_bytes()) for n in (1,2,4)]
         report = report_parallel.compare(runs)
