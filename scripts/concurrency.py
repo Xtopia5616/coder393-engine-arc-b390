@@ -19,6 +19,7 @@ from scripts.compare import binary_id, check, check_idle, clock, digest, measure
 from scripts.workloads import tasks, correct
 from scripts.probe_slots import probe, prefix_probe, growth_probe, fold_probe
 from scripts.peer_isolation import probe as probe_peers
+from scripts.staggered import probe as probe_staggered
 
 CASES = {case[0]: case for case in tasks()}
 # Four unrelated workspaces. Keep the same editing instructions, generation
@@ -229,6 +230,11 @@ def params(args, port):
         env.pop("CODER_B390_PARALLEL", None)
     if args.cap:
         env["CODER_B390_PAR_CAP"] = str(args.cap)
+    if args.batch_size:
+        for flag in ("-b", "-ub"):
+            cmd[cmd.index(flag)+1] = str(args.batch_size)
+    if args.stagger_test:
+        check(args.slots in (2,4) and args.context//args.slots>=4096, "Stagger test requires multiple 4K or larger slots")
     if args.checkpoints is not None:
         cmd[cmd.index("--ctx-checkpoints")+1] = str(args.checkpoints)
     if args.keep_idle:
@@ -296,6 +302,8 @@ def execute(args):
                 qmax=args.qmax, reference_attention=args.reference_attention, dense=args.dense, share=args.share,
                 target="original" if args.original else "spellbreak", complete=False,
                 files=binary_id(Path(cmd[0])), batches=[])
+    if args.batch_size or args.stagger_test:
+        info["batch_size"] = int(cmd[cmd.index("-b")+1])
     def save():
         tmp = path.with_suffix(".tmp")
         tmp.write_text(json.dumps(info, indent=2)+"\n", encoding="utf8")
@@ -303,6 +311,9 @@ def execute(args):
     save()
     try:
         with service(cmd, env, args.out / "server.log", info) as (client, base):
+            if args.stagger_test:
+                info["staggered"] = probe_staggered(base,args.slots,CASES,args.runs)
+                save()
             if args.fold_test:
                 info["fold_probe"] = fold_probe(base, args.slots)
                 save()
@@ -344,7 +355,7 @@ def execute(args):
         info["complete"] = True
     finally:
         save()
-    return int(any(not info.get(key,{}).get("ok",True) for key in ("probe", "hot_cache", "peers", "prefix_probe", "growth", "fold_probe")) or
+    return int(any(not info.get(key,{}).get("ok",True) for key in ("probe", "hot_cache", "peers", "prefix_probe", "growth", "fold_probe", "staggered")) or
                any(batch["failed"] for batch in info["batches"] if batch["repeat"] >= 0))
 
 
@@ -354,6 +365,8 @@ def parser():
     p.add_argument("--out", required=True, type=Path)
     p.add_argument("--slots", type=int, choices=(1, 2, 4), default=1)
     p.add_argument("--cap", type=int, choices=range(1, 16), help="override concurrent policy for research")
+    p.add_argument("--batch-size", type=int, choices=(128,256,512), help="override batch and microbatch together for comparison")
+    p.add_argument("--stagger-test", action="store_true", help="insert a cold request during ongoing decoding; uses --runs")
     p.add_argument("--couple-copy", action="store_true", help="keep the shared draft cap for eligible local matches")
     p.add_argument("--checkpoints", type=int, choices=range(0, 13), help="override the per-context checkpoint limit")
     p.add_argument("--keep-idle", action="store_true", help="keep idle slots in unified KV between calls")

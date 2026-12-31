@@ -11,6 +11,43 @@ def require(ok, message):
         raise ValueError(message)
 
 
+def summarize_staggered(data, slots):
+    """Count overlapping streams and summarize the worst gap per burst."""
+    groups = {}
+    for b in data["batches"]:
+        rows = b["rows"]
+        require(slots in (2,4) and [r["slot"] for r in rows]==list(range(slots)), "Staggered slot order")
+        require(b["follower"] == rows[-1]["name"], "Wrong follower")
+        require(all(r["cached"]==0 and r["n"]>0 for r in rows), "Non-cold staggered request")
+        require(max(r["end_ms"] for r in rows)==b["wall_ms"]>0, "Wrong staggered duration")
+        require(all(r["ok"] is True or r["ok"] is False or r["ok"] is None for r in rows), "Bad staggered grade")
+        overlaps = all(r["overlap"] for r in rows[:-1])
+        for r in rows[:-1]:
+            if r["overlap"]:
+                require(r["chunks"]>=2 and 0<r["after"]<=r["chunks"] and
+                        r["max_gap_ms"] is not None and 0<=r["max_gap_ms"]<=b["wall_ms"],
+                        "Missing inter-chunk gap")
+        good = overlaps and all(r["first_ms"] is not None and r["ok"] is not False for r in rows)
+        require(good is b["ok"], "Staggered verdict differs")
+        groups.setdefault(b["follower"],[]).append(b)
+    require(set(groups)=={"prefix0","audio_upload"} and
+            len({len(v) for v in groups.values()})==1, "Missing staggered test")
+    require(data.get("ok") is all(b["ok"] for b in data["batches"]), "Staggered success flag differs")
+    output = {}
+    for name, batches in groups.items():
+        require([b["repeat"] for b in batches]==list(range(len(batches))), "Missing staggered repeat")
+        requests = [[(r["name"],r["request"]) for r in b["rows"]] for b in batches]
+        require(all(s==requests[0] for s in requests), "Changed staggered input")
+        overlaps = [b for b in batches if all(r["overlap"] for r in b["rows"][:-1])]
+        first = [b["rows"][-1]["first_ms"] for b in batches]
+        output[name] = dict(runs=len(batches),overlapping=len(overlaps),passed=sum(b["ok"] for b in batches),
+            max_gap_ms=median(max(r["max_gap_ms"] for r in b["rows"][:-1]) for b in overlaps)
+                if len(overlaps)==len(batches) else None,
+            follower_first_ms=median(first) if None not in first else None,
+            wall_ms=median(b["wall_ms"] for b in batches))
+    return output
+
+
 def compare(runs):
     require(len(runs) > 0, "Provide one or more runs")
     output = {"target": runs[0]["target"], "total_ctx": runs[0]["total_ctx"], "runs": []}
@@ -30,6 +67,8 @@ def compare(runs):
         warm_failures = []
         for batch in run["batches"]:
             require(batch["rows"] and batch["wall_s"] > 0, "Empty batch")
+            require(all(r["ok"] is True or r["ok"] is False or r["ok"] is None
+                        for r in batch["rows"]), "Invalid verdict")
             bad = [r["name"] for r in batch["rows"] if r["ok"] is False]
             require(bad == batch["failed"], "Failure counts do not match")
             if batch["repeat"] < 0:
@@ -39,7 +78,7 @@ def compare(runs):
             groups.setdefault(batch["group"], []).append(batch)
         require(measured and measured == set(range(len(measured))), "Missing measured repeats")
         checks = {key: run[key].get("ok") is True for key in
-                  ("probe", "hot_cache", "peers", "prefix_probe", "growth", "fold_probe") if key in run}
+                  ("probe", "hot_cache", "peers", "prefix_probe", "growth", "fold_probe", "staggered") if key in run}
         if "cancellation" in run:
             cancel = run["cancellation"]
             checks["cancellation"] = cancel.get("donor_ended_early") is True and \
@@ -47,6 +86,9 @@ def compare(runs):
         result = dict(slots=run["slots"], runtime=run.get("runtime"), ctx=run["ctx"], checks=checks,
                       ready_s=run.get("ready_s"), min_free_mib=run.get("min_free_mib"),
                       repeats=len(measured), warmup_failed=warm_failures, groups={})
+        if "staggered" in run:
+            result["batch_size"] = run["batch_size"]
+            result["staggered"] = summarize_staggered(run["staggered"],run["slots"])
         for name, batches in groups.items():
             require(len(batches) == len(measured), f"Missing {name} measurements")
             requests = [(r["name"], r["request"]) for r in batches[0]["rows"]]
@@ -57,12 +99,18 @@ def compare(runs):
             times = [b["wall_s"] for b in batches]
             failed = [r["name"] for r in rows if r["ok"] is False]
             wall = median(times)
-            base = output["runs"][0]["groups"][name]["wall_s"] if output["runs"] else wall
+            base = output["runs"][0]["groups"][name] if output["runs"] else None
+            ratio = round(base["wall_s"]/wall, 3) if base else 1.0
+            # An early stop may be faster than a valid answer. Preserve all
+            # timings but qualify the comparison at the group level.
+            visible = not failed and None not in first
+            comparable = visible and (base is None or base["complete_outputs"])
             result["groups"][name] = dict(
                 clients=len(requests), checked=sum(r["ok"] is not None for r in rows),
                 passed=sum(r["ok"] is True for r in rows), ungraded=sum(r["ok"] is None for r in rows),
                 failed=failed, wall_s=wall, min_s=min(times), max_s=max(times),
-                speedup=round(base/wall, 3), sum_tps=median(b["sum_tps"] for b in batches),
+                complete_outputs=visible, wall_ratio=ratio, speedup=ratio if comparable else None,
+                sum_tps=median(b["sum_tps"] for b in batches),
                 last_first_ms=None if None in first else median(first),
                 cached=median(sum(r["cached"] for r in b["rows"]) for b in batches),
                 tokens=median(sum(r["n"] for r in b["rows"]) for b in batches))
@@ -82,15 +130,24 @@ def render(report):
         for run in report["runs"]:
             row = run["groups"][group]
             first = row["last_first_ms"]
+            factor = "-" if row["speedup"] is None else f'{row["speedup"]:.2f}x'
             print(f'| {group} | {run["slots"]} | {row["clients"]} | {row["passed"]}/{row["checked"]} | '
-                  f'{row["ungraded"]} | {row["wall_s"]:.3f} | {row["speedup"]:.2f}x | '
+                  f'{row["ungraded"]} | {row["wall_s"]:.3f} | {factor} | '
                   f'{row["sum_tps"]:.2f} | {round(first) if first is not None else "-"} |')
     print()
+    print("Speedup is omitted for failed or incomplete output in either measured group. "
+          "Ungraded rows measure generation time only.")
     for run in report["runs"]:
         checks = " ".join(f"{key}={'PASS' if ok else 'FAIL'}" for key, ok in run["checks"].items())
         warm = ", ".join(run["warmup_failed"]) or "none"
         print(f'- {run["slots"]} slot(s), {run["passed"]}/{run["checked"]} passed, '
               f'{run["ungraded"]} ungraded, warm-up failures {warm} {checks}'.rstrip())
+        for name, row in run.get("staggered",{}).items():
+            def ms(key):
+                return "-" if row[key] is None else str(round(row[key]))
+            print(f'  + batch {run["batch_size"]}, {name}: {row["passed"]}/{row["runs"]} bursts passed, '
+                  f'{row["overlapping"]} overlapped, median worst gap {ms("max_gap_ms")} ms, '
+                  f'follower first {ms("follower_first_ms")} ms, finish {ms("wall_ms")} ms')
 
 
 def main():

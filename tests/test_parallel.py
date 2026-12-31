@@ -345,14 +345,33 @@ class ConcurrentMeasurementTests(unittest.TestCase):
     def test_supplemental_checks_cannot_be_silently_lost(self):
         run = self.example()
         run["cancellation"] = dict(donor_ended_early=True, peer=dict(ok=True), reused=dict(failed=[]))
-        run["peers"] = run["probe"] = run["hot_cache"] = run["prefix_probe"] = run["growth"] = dict(ok=True)
+        run["peers"] = run["probe"] = run["hot_cache"] = run["prefix_probe"] = run["growth"] = run["fold_probe"] = dict(ok=True)
         self.assertTrue(report_parallel.compare([run])["ok"])
-        for key in ("probe", "hot_cache", "peers", "prefix_probe", "growth", "cancellation"):
+        for key in ("probe", "hot_cache", "peers", "prefix_probe", "growth", "fold_probe", "cancellation"):
             result = report_parallel.compare([{**run, key:dict(ok=False)}])
             self.assertFalse(result["ok"])
             self.assertFalse(result["runs"][0]["checks"][key])
             self.assertEqual(result["runs"][0]["checked"], 3)
             self.assertEqual(result["runs"][0]["ungraded"], 3)
+
+    def test_a_wrong_or_missing_output_cannot_claim_speedup_in_either_direction(self):
+        for fail_on in (0,1):
+            a, b = self.example(1), self.example(2)
+            batch = (a,b)[fail_on]["batches"][1]
+            batch["rows"] = [dict(batch["rows"][0],ok=False),batch["rows"][1]]
+            batch["failed"] = ["a"]
+            report = report_parallel.compare([a,b])
+            self.assertFalse(report["ok"])
+            result = report["runs"][1]["groups"]["pair"]
+            self.assertIsNone(result["speedup"])
+            self.assertEqual(result["wall_ratio"],2)
+            self.assertEqual(result["wall_s"],3)
+        a,b = self.example(1),self.example(2)
+        a["batches"][2]["last_first_ms"] = None
+        self.assertIsNone(report_parallel.compare([a,b])["runs"][1]["groups"]["pair"]["speedup"])
+        a["batches"][2]["rows"][1]["ok"] = "true"
+        with self.assertRaisesRegex(ValueError,"verdict"):
+            report_parallel.compare([a,b])
 
     def test_report_rejects_unpaired_and_unfinished_runs(self):
         a, b = self.example(1), self.example(4)

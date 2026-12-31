@@ -129,9 +129,13 @@ def payload_for(case):
     return json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()
 
 
-def measure(client, base, case, *, preview=False, capture=None, allow_empty=False):
+def measure(client, base, case, *, preview=False, capture=None, allow_empty=False, pinned=None, on_chunk=None):
     name, group, prompt, expected, limit, stops = case
     data = payload_for(case)
+    if pinned is not None:
+        # Staggered cold-prompt probes reuse the same scorers and stop rules.
+        payload = dict(json.loads(data), id_slot=pinned, cache_prompt=False)
+        data = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()
     req = Request(base+"/completion", data=data, headers={"Content-Type":"application/json"})
     first = final = None
     text = []
@@ -144,6 +148,10 @@ def measure(client, base, case, *, preview=False, capture=None, allow_empty=Fals
             if part.get("content"):
                 if first is None:
                     first = clock()
+                    if on_chunk is not None:
+                        on_chunk(first)
+                elif on_chunk is not None:
+                    on_chunk(clock())
                 text.append(part["content"])
             if part.get("stop"):
                 final = part
@@ -152,6 +160,9 @@ def measure(client, base, case, *, preview=False, capture=None, allow_empty=Fals
     check(final and (first or allow_empty), f"{name}: missing response")
     tm = final["timings"]
     answer = "".join(text)
+    if pinned is not None:
+        check(final.get("id_slot") == pinned and tm["cache_n"] == 0 and not final.get("truncated"),
+              f"{name}: expected an uncached response on slot {pinned}")
     if capture is not None:
         capture(answer)
     if preview:
@@ -165,6 +176,7 @@ def measure(client, base, case, *, preview=False, capture=None, allow_empty=Fals
     # Keep fixed labels only. Never archive arbitrary server text in a scorecard.
     markers = {"\n": "newline", "<|start|>": "template-start", "": None, None: None}
     return dict(name=name, group=group, request=digest(data), output=digest(answer.encode()),
+                **({"slot":final["id_slot"]} if pinned is not None else {}),
                 ok=correct(scorer, answer, expected) if answer else False, stop=final.get("stop_type"), n=n, limit=limit,
                 stop_marker=markers.get(final.get("stopping_word"), "other"),
                 cached=tm["cache_n"], prompt=tm["prompt_n"], pp_ms=round(tm["prompt_ms"], 3),
