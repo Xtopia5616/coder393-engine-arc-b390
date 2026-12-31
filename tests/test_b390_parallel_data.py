@@ -503,6 +503,41 @@ class BenchmarkDataTests(unittest.TestCase):
                 self.assertEqual((round(long["max_gap_ms"]),round(long["follower_first_ms"])),times)
         self.assertEqual(outcomes,[72,123,81])
 
+    def test_rc4_stream_resume_and_later_gaps_are_separate_observations(self):
+        folder = DATA/"rc4"
+        files = json.loads((folder/"resident-repeat.json").read_bytes())["files"]
+        runs = [json.loads((folder/f"resume-{n}.json").read_bytes()) for n in (2,4)]
+        table = report_parallel.compare(runs)
+        self.assertTrue(table["ok"])
+        expected = {
+            (2,"prefix0"): (184.852,768.91,30,4914.51),
+            (2,"audio_upload"): (165.067,558.111,20,973.56),
+            (4,"prefix0"): (279.384,782.535,109,5629.22),
+            (4,"audio_upload"): (283.196,633.58,171,1224.99),
+        }
+        totals = [0,0,0]
+        for n,data,report in zip((2,4),runs,table["runs"],strict=True):
+            self.assertEqual((data["files"],data["batch_size"],data["slots"]),(files,512,n))
+            old = json.loads((folder/f"stagger-{n}-512.json").read_bytes())
+            for then,now in zip(old["staggered"]["batches"],data["staggered"]["batches"],strict=True):
+                self.assertEqual([x["request"] for x in then["rows"]],[x["request"] for x in now["rows"]])
+                self.assertNotIn("resume_ms",now["rows"][-1])
+                self.assertTrue(all(r["cached"]==0 for r in now["rows"]))
+                for r in now["rows"][:-1]:
+                    self.assertTrue(r["overlap"])
+                    self.assertLessEqual(r["resume_ms"],r["max_gap_ms"]+.001)
+                    self.assertLessEqual(r["tail_max_ms"],r["max_gap_ms"])
+                    self.assertLessEqual(r["tail_stalls"],r["after"]-1)
+            for case,result in report["staggered"].items():
+                self.assertEqual((result["leaders"],result["tails_with_gaps"]),(3*(n-1),)*2)
+                self.assertEqual((result["passed"],result["overlapping"]),(3,3))
+                self.assertEqual(result["checked"],result["correct"])
+                for i,k in enumerate(("passed","correct","ungraded")):
+                    totals[i] += result[k]
+                self.assertEqual(tuple(result[k] for k in ("resume_ms","tail_max_ms","tail_stalls",
+                                                           "follower_first_ms")),expected[n,case])
+        self.assertEqual(totals,[12,21,15])
+
     def test_rc3_raw_histories_keep_empty_answers_and_distinguish_stop_reasons(self):
         runs = [json.loads((DATA/"rc3"/f"work-{n}.json").read_bytes()) for n in (1,2,4)]
         report = report_parallel.compare(runs)

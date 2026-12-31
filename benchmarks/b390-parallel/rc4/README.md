@@ -282,3 +282,22 @@ python -B scripts/report_parallel.py benchmarks/b390-parallel/rc4/slots-2.json b
 ```powershell
 python -B scripts/resident.py --compare benchmarks/b390-parallel/rc4/resident-normal.json benchmarks/b390-parallel/rc4/resident-rows.json benchmarks/b390-parallel/rc4/resident-split.json
 ```
+
+## 插入请求后要等多久才能继续看到正文
+
+重复上文的错峰组，固定 512 批大小，保留原有间隔并加记[恢复时间与后续停顿](../../../docs/concurrency.md#错峰插入请求)。时间单位为毫秒。每轮先取原请求中等待最久的一条，再对三轮取中位数。次数一列累计所有原请求恢复后相邻间隔中达到 250 毫秒的次数。
+
+| 并发与新请求 | 等下一段正文 | 恢复后最长间隔 | 停顿次数 / 观测流数 | 新请求首字 |
+|---|---:|---:|---:|---:|
+| [双槽，长提示](resume-2.json) | 185 | 769 | 30 / 3 | 4,915 |
+| [双槽，短编辑](resume-2.json) | 165 | 558 | 20 / 3 | 974 |
+| [四槽，长提示](resume-4.json) | 279 | 783 | 109 / 9 | 5,629 |
+| [四槽，短编辑](resume-4.json) | 283 | 634 | 171 / 9 | 1,225 |
+
+长提示有 2,972 个输入词元，短编辑有 177 个，插入时所有原请求均已有正文。12 批都在原请求结束前插入，21 条可评分请求全部通过，另有 15 条开放生成。每档另外运行 6 个短答，均通过，未计入错峰组。四槽的原请求更多，任务类型和输出长度也有区别，不能直接拿总停顿次数相除来判断每条请求的变化。
+
+双槽收到长提示后，原请求恢复等待的三次实测是 743、174、185 毫秒。即使很快又显示了一段正文，之后仍可能出现更长的间隔。这里记录客户端可见的片段，不能把最大间隔当作一次词元解码的时间。
+
+```powershell
+python -B scripts/report_parallel.py benchmarks/b390-parallel/rc4/resume-2.json benchmarks/b390-parallel/rc4/resume-4.json
+```
