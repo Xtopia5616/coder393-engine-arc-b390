@@ -1,5 +1,6 @@
 from copy import deepcopy
 import unittest
+from unittest.mock import patch
 
 from scripts import cache_rotation as rotation
 from scripts.warm_peers import fingerprint
@@ -25,6 +26,57 @@ def example(edit=0):
 
 
 class CacheRotation(unittest.TestCase):
+    def test_joint_call_is_unpinned_and_sorted(self):
+        records = [{"index": 1, "id_slot": 0}, {"index": 0, "id_slot": 1}]
+        queries = [rotation.resident.request(i, [42, i], 1) for i in range(2)]
+        with patch.object(rotation, "post", return_value=records) as mock:
+            replies = rotation.joint_results("local", queries)
+            self.assertEqual([r["id_slot"] for r in replies], [1, 0])
+            payload = mock.call_args.args[2]
+            self.assertNotIn("id_slot", payload)
+            self.assertEqual(payload["prompt"], [[42, 0], [42, 1]])
+            self.assertEqual(queries[1]["id_slot"], 1)
+            records[0]["index"] = 1
+            with self.assertRaises(ValueError):
+                rotation.joint_results("local", queries)
+
+    def test_single_neighbor_control(self):
+        h = list(range(100))
+        plain = rotation.render(h, 0, 0, 0, 0)
+        self.assertEqual(plain, rotation.render(h, 0, 0, 0, 0, 1))
+        self.assertEqual(rotation.render(h, 0, 0, 0, 0, 0)[25:50], plain[25:50][::-1])
+        control = dict(example(), joint=True)
+        for b in control["cases"]:
+            for r in b["rows"]:
+                r["slot"] = 1-r["slot"]
+        variant = deepcopy(control)
+        variant["change_slot"] = 1
+        for b in variant["cases"]:
+            b["rows"][1]["input"] = fingerprint([70, b["group"]])
+            b["rows"][1]["top"][-1][1] -= 0.5
+        self.assertEqual(rotation.compare_peers([control, variant]),
+                         [dict(changed=1, rows=6, same_first=6, same_top6=6)])
+        variant["cases"][-1]["rows"][0]["top"][-1][1] -= 0.5
+        self.assertEqual(rotation.compare_peers([control, variant])[0]["same_top6"], 5)
+        for values in ([control], [variant, control], [control, control]):
+            with self.assertRaises(ValueError):
+                rotation.compare_peers(values)
+        for bad in ("index", "geometry", "input", "mode", "layout"):
+            wrong = deepcopy(variant)
+            row = wrong["cases"][-1]["rows"][1]
+            if bad == "index":
+                wrong["change_slot"] = 2
+            elif bad == "geometry":
+                row.update(cached=0, prompt=4107)
+            elif bad == "input":
+                wrong["change_slot"] = 0
+            elif bad == "mode":
+                wrong["joint"] = False
+            elif bad == "layout":
+                row["slot"] = 1
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                rotation.compare_peers([control, wrong])
+
     def test_render_keeps_control_input(self):
         ids = [77]*100
         a = rotation.render(ids, 1, 1, 0, 8)
