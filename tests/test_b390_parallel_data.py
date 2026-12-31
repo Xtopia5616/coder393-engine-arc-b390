@@ -6,7 +6,7 @@ from pathlib import Path
 from statistics import median
 import unittest
 
-from scripts import disk_reuse, report_parallel, warm_peers
+from scripts import disk_reuse, report_parallel, resident, warm_peers
 from scripts.concurrency import CASES, GROUPS, summarize_burst
 from scripts.peer_isolation import compare_peers
 
@@ -16,6 +16,24 @@ ORDER = ["short", "code", "edit", "chat", "generate", "four", "mixed", "isolate4
 
 
 class BenchmarkDataTests(unittest.TestCase):
+    def test_rc4_initial_histories_followed_by_fixed_inputs_and_ungraded_generation(self):
+        trials = []
+        for mode in ("normal", "rows", "split"):
+            data = json.loads((DATA/"rc4"/f"resident-{mode}.json").read_bytes())
+            self.assertEqual(data["layout"], mode)
+            self.assertEqual((data["slots"],data["rounds"],data["length"]), (4,3,8192))
+            self.assertGreaterEqual(data["min_free_mib"], 256)
+            self.assertGreater(data["gpu_process"]["samples"], 0)
+            self.assertEqual(data["runtime"], "1.1.0-rc.4")
+            self.assertTrue(all(prev["files"]==data["files"] for prev in trials))
+            trials.append(data)
+        results = resident.compare(trials)
+        self.assertEqual([(r["initial"],r["fixed"],r["generated"]) for r in results], [(4,60,24)]*3)
+        self.assertEqual([(r["same_initial"],r["same_top6"],r["same_token"],r["same_output"]) for r in results],
+                         [(4,60,60,24), (0,0,47,2), (0,0,50,2)])
+        self.assertEqual([tuple(round(r["median_ms"][k]) for k in ("initial","single","all")) for r in results],
+                         [(16569,2699,6892), (12952,3973,13432), (12163,2787,7889)])
+
     def test_rc4_separate_cache_full_workload(self):
         reports = []
         for slots in (2, 4):
