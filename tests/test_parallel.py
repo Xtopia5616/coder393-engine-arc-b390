@@ -295,6 +295,33 @@ class ParallelProfileTests(unittest.TestCase):
 
 
 class ConcurrentMeasurementTests(unittest.TestCase):
+    def test_chat_failure_diagnostics_capture_only_visible_text_and_omit_it_from_reports(self):
+        def event(delta, stop=None):
+            result = {"choices":[{"delta":delta, "finish_reason":stop}]}
+            if stop:
+                result["timings"] = dict(predicted_n=12,cache_n=50,prompt_n=20,prompt_ms=10,predicted_ms=25)
+            return b"data: " + json.dumps(result).encode() + b"\n\n"
+        body = event({"reasoning_content":"hidden notes"}) + event({"content":"visible "}) + event(
+            {"content":"answer"}, "stop") + b"data: [DONE]\n\n"
+        client = Mock()
+        client.open.side_effect = lambda *args,**kwargs:io.BytesIO(body)
+        seen = []
+        row = bench.chat(client, "http://127.0.0.1", "chat-work-invoice", capture=seen.append)
+        self.assertEqual(seen, ["visible answer"])
+        self.assertFalse(row["ok"])
+        self.assertEqual(row["output"], bench.digest(b"visible answer"))
+        self.assertNotIn("visible",json.dumps(row))
+        self.assertNotIn("hidden",json.dumps(row))
+        with patch.object(bench, "build_opener", return_value=client):
+            for display in (True,False):
+                stream = io.StringIO()
+                with redirect_stdout(stream):
+                    result = bench.burst("http://127.0.0.1","chat-work2",0,show_failures=display)
+                self.assertEqual(len(result["failed"]),2)
+                self.assertEqual("visible answer" in stream.getvalue(),display)
+                self.assertNotIn("hidden",stream.getvalue())
+                self.assertNotIn("visible",json.dumps(result))
+
     def test_probe_rejects_overrun_lost_affinity_and_truncation(self):
         payload = {"id_slot":1,"n_predict":3}
         timings = dict(predicted_n=3,cache_n=0,prompt_n=8,draft_n=2,draft_n_accepted=1)

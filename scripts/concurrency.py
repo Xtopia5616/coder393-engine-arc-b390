@@ -20,6 +20,7 @@ from scripts.workloads import tasks, correct
 from scripts.probe_slots import probe, prefix_probe, growth_probe, fold_probe
 from scripts.peer_isolation import probe as probe_peers
 from scripts.staggered import probe as probe_staggered
+from scripts.first_scores import probe as probe_first
 
 CASES = {case[0]: case for case in tasks()}
 # Four unrelated workspaces. Keep the same editing instructions, generation
@@ -97,7 +98,7 @@ def conversation(name):
     return [dict(role="user", content=text)]
 
 
-def chat(client, base, name):
+def chat(client, base, name, *, capture=None):
     _, expected = CHAT[name]
     work = name.startswith("chat-work-")
     limit = 1536 if work else 512 if name.startswith("chat-key") else 256
@@ -122,6 +123,10 @@ def chat(client, base, name):
                 stop = choice.get("finish_reason") or stop
     wall = clock() - start
     check(tm, "Missing streamed chat timings")
+    if capture is not None:
+        # Diagnostics are local and opt-in. Only collect visible assistant
+        # text, never reasoning, and keep the on-disk report digest-only.
+        capture(answer)
     matched = correct(name.removeprefix("chat-work-"), answer, expected) if work else answer.strip() == expected
     return dict(name=name, group="chat", request=digest(body), output=digest(answer.encode()),
                 ok=matched and stop == "stop", n=tm["predicted_n"], stop=stop,
@@ -140,10 +145,11 @@ def burst(base, group, repeat, show_failures=False, *, reverse=False):
         gate.wait()
         begin = clock()
         answer = []
-        row = chat(client, base, name) if name in CHAT else measure(
-            client, base, CASES[name], allow_empty=True, capture=answer.append if show_failures else None)
+        capture = answer.append if show_failures else None
+        row = chat(client, base, name, capture=capture) if name in CHAT else measure(
+            client, base, CASES[name], allow_empty=True, capture=capture)
         if row["ok"] is False and answer:
-            print(f"{name} failed, received {ascii(answer[0][:512])}", flush=True)
+            print(f"{name} failed, received {ascii(answer[0][:2048])}", flush=True)
         return {**row, "offset_ms": round((begin-start[0])*1000, 2), "end_ms": round((clock()-start[0])*1000, 2)}
     with ThreadPoolExecutor(max_workers=len(names)) as pool:
         rows = list(pool.map(worker, names))
@@ -279,6 +285,9 @@ def params(args, port):
 
 def execute(args):
     check_idle()
+    if args.first_scores:
+        check(args.slots in (1,2), "First-token diagnostics require one or two slots")
+        check(args.first_scores != "long" or args.context//args.slots >= 10000, "Long input needs 10K per slot")
     check(not args.boundary or args.context//args.slots <= 8192, "Use --context 8192 for the boundary probe")
     check(not args.hot_test or args.context//args.slots >= 4096, "Hot cache test needs 4096 tokens per slot")
     check(not (args.peer_test or args.peer_decode) or args.slots in (2, 4), "Peer tests require 2 or 4 slots")
@@ -317,6 +326,10 @@ def execute(args):
     save()
     try:
         with service(cmd, env, args.out / "server.log", info) as (client, base):
+            if args.first_scores:
+                info["first_scores"] = probe_first(base,args.slots,CASES,args.runs,args.first_scores)
+                save()
+                print("first-token diagnostic batches", len(info["first_scores"]["batches"]), flush=True)
             if args.stagger_test:
                 info["staggered"] = probe_staggered(base,args.slots,CASES,args.runs)
                 save()
@@ -385,6 +398,7 @@ def parser():
     p.add_argument("--dense", action=argparse.BooleanOptionalAction, help="disable row-indexed flash attention")
     p.add_argument("--share", action=argparse.BooleanOptionalAction, help="enable exact common-prefix sharing")
     p.add_argument("--show-failures", action="store_true", help="show incorrect fixture completions locally")
+    p.add_argument("--first-scores", choices=("long","edit"), help="inspect greedy first-token margins before graded tests")
     p.add_argument("--cancel-test", action="store_true", help="close a donor socket while a peer is waiting")
     p.add_argument("--prefix-test", action="store_true", help="probe exact-prefix continuations in both orders")
     p.add_argument("--growth-test", action="store_true", help="grow independent pinned histories across 2048 tokens")

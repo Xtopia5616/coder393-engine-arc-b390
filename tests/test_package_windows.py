@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -68,6 +69,21 @@ class WindowsPackageTests(unittest.TestCase):
         with (patch.object(pack, "PYTHON_SHA256", sha256(self.python.read_bytes()).hexdigest()),
               patch.object(pack, "export_notices", return_value=[notice]), redirect_stdout(StringIO())):
             pack.package(self.root, self.python, out)
+
+    def test_packaged_diagnostics_start_without_source_tree_or_site_packages(self):
+        out = self.root / "commands"
+        self.make_package(out)
+        target, = out.glob("*.zip")
+        with ZipFile(target) as archive:
+            archive.extractall(out)
+        scripts = out/"coder393-engine-arc-b390"/"scripts"
+        for name in ("concurrency", "disk_reuse", "warm_peers", "report_parallel",
+                     "prefill", "compare", "smoke", "models", "check_lines"):
+            with self.subTest(name=name):
+                result = subprocess.run([sys.executable, "-I", "-S", "-B", str(scripts/(name+".py")), "--help"],
+                                        cwd=self.root, capture_output=True, timeout=20)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn(b"--help", result.stdout)
 
     def test_bundle_contents_and_checksums(self):
         (self.build_bin / "unrelated.dll").write_bytes(b"extra")

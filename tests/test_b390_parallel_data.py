@@ -1,10 +1,12 @@
 """Reproduce paired tables and guard their provenance without a live model."""
 import json
+import math
+from hashlib import sha256
 from pathlib import Path
 import unittest
 
 from scripts import report_parallel
-from scripts.concurrency import GROUPS
+from scripts.concurrency import CASES, GROUPS
 
 
 DATA = Path(__file__).resolve().parents[1] / "benchmarks" / "b390-parallel"
@@ -12,6 +14,76 @@ ORDER = ["short", "code", "edit", "chat", "generate", "four", "mixed", "isolate4
 
 
 class BenchmarkDataTests(unittest.TestCase):
+    def test_rc4_first_token_samples_are_not_graded_as_answers(self):
+        folder = DATA/"rc4"
+        inputs = {}
+        for kind in ("long","edit"):
+            for slots in (1,2):
+                data = json.loads((folder/f"first-{kind}-{slots}.json").read_bytes())
+                result = report_parallel.compare([data])["runs"][0]
+                self.assertEqual(result["checked"],12)
+                diag = data["first_scores"]
+                self.assertEqual(diag["group"],kind)
+                self.assertEqual(len(diag["batches"]),3*slots*slots*(2 if kind=="long" else 1))
+                for batch in diag["batches"]:
+                    self.assertIn(batch["mode"],("serial","together")[:slots])
+                    self.assertEqual(sorted(r["slot"] for r in batch["rows"]),[0,slots-1])
+                    for row in batch["rows"]:
+                        self.assertEqual(row["prompt"],inputs.setdefault(row["name"],row["prompt"]))
+                        self.assertEqual(len(row["top"]),6)
+                        scores = [p for _,p in row["top"]]
+                        self.assertTrue(all(map(math.isfinite,scores)))
+                        self.assertEqual(scores,sorted(scores,reverse=True))
+                        self.assertGreater(row["fresh"],0)
+                        self.assertGreaterEqual(row["cached"],0)
+                        if kind=="edit":
+                            self.assertEqual(row["cached"],0)
+
+    def test_rc4_chat_workloads_count_every_strict_mismatch(self):
+        runs = [json.loads((DATA/"rc4"/f"chat-{n}.json").read_bytes()) for n in (1,2,4)]
+        report = report_parallel.compare(runs)
+        self.assertFalse(report["ok"])
+        misses = []
+        for i, d in enumerate(runs):
+            row = report["runs"][i]["groups"]["chat-work4"]
+            self.assertEqual(row["failed"], ["chat-work-invoice"]*i)
+            self.assertEqual((row["passed"],row["checked"]), (12-i,12))
+            self.assertEqual(row["speedup"] is None,i>0)
+            for b in d["batches"]:
+                self.assertEqual([r["cached"]+r["prompt"] for r in b["rows"]],[4552,4598,4481,4717])
+                misses.extend(r["output"] for r in b["rows"] if r["ok"] is False)
+        self.assertEqual((len(misses),len(set(misses))),(3,1))
+        # Reproduced via --show-failures. Bind the observation to the entire
+        # fixture and to all three recorded answers, without executing any
+        # candidate source or changing the reference AST grade.
+        reference = CASES["invoice"][3]
+        alternate = reference.replace("if quantity <= 0 or unit_price <= 0:",
+                                      "if not (quantity > 0 and unit_price > 0):")
+        self.assertNotEqual(alternate,reference)
+        self.assertEqual(misses,[sha256(alternate.encode()).hexdigest()]*3)
+        for slots in (2,4):
+            repeated = json.loads((DATA/"rc4"/f"chat-{slots}-repeat.json").read_bytes())
+            self.assertEqual(repeated["files"],runs[0]["files"])
+            self.assertFalse(report_parallel.compare([runs[0],repeated])["ok"])
+            replay = [r["output"] for b in repeated["batches"] for r in b["rows"] if not r["ok"]]
+            self.assertEqual(replay,misses[:2])
+        for quantity in (-2**70,-1,0,1,2**70):
+            for price in (-2**70,-1,0,1,2**70):
+                self.assertEqual(quantity <= 0 or price <= 0, not (quantity > 0 and price > 0))
+
+    def test_rc4_short_suffix_hits_stop_drifting_but_failures_are_still_scored(self):
+        run = json.loads((DATA/"rc4"/"repeat-2.json").read_bytes())
+        result = report_parallel.compare([run])["runs"][0]
+        self.assertEqual((result["checked"],result["passed"]), (48,41))
+        self.assertEqual(result["groups"]["follow"]["failed"],["key2"]*7)
+        self.assertEqual(result["warmup_failed"],["key2"])
+        for b in run["batches"]:
+            if b["group"]=="follow":
+                self.assertEqual(min(r["cached"] for r in b["rows"]),9496)
+            for r in b["rows"]:
+                if r["ok"] is False:
+                    self.assertEqual((r["n"],r["stop"],r["stop_marker"],r["first_ms"]), (1,"word","newline",None))
+
     def test_rc4_rolling_histories_restore_only_exact_system_prefixes(self):
         folder = DATA/"rc4"
         runs = [json.loads((folder/(name+".json")).read_bytes()) for name in ("fold-2-evict", "fold-2", "fold-4")]

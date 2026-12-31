@@ -1,0 +1,1212 @@
+{
+  "profile": "b390",
+  "version": "1.1.0-rc.4",
+  "runtime": "1.1.0-rc.4",
+  "slots": 2,
+  "cap": null,
+  "fixed": null,
+  "total_ctx": 131072,
+  "unified": true,
+  "expect_auto": true,
+  "checkpoints": 6,
+  "keep_idle": false,
+  "keep_siblings": false,
+  "keep_checkpoints": false,
+  "separate_turns": false,
+  "couple_copy": false,
+  "evict_system": false,
+  "qmax": null,
+  "reference_attention": false,
+  "dense": true,
+  "share": true,
+  "target": "spellbreak",
+  "complete": true,
+  "files": {
+    "llama-server.exe": "4bf9c59f8dc4acdeb66bab3ddd4cc25ef19c30f10d129c86ea0ca23dd8d35b4c",
+    "llama-server-impl.dll": "34b3959ab1087583cc298a1b32eb4e76696f4d1f9d4b3702a05a841215937d36",
+    "ggml-vulkan.dll": "7d29da0562253e7e5f4ca9002bb6c7e6e8432b365992ecdffbbcca46f4ec4379"
+  },
+  "batches": [
+    {
+      "group": "four",
+      "repeat": 0,
+      "wall_s": 14.66311,
+      "sum_tps": 45.15,
+      "median_first_ms": 3395.91,
+      "last_first_ms": 12164.66,
+      "failed": [],
+      "rows": [
+        {
+          "name": "invoice",
+          "group": "refactor",
+          "request": "9f8174bfd79245d58235fb4afea6c34cf7638ad2ecbd8939d86dcd2410de0670",
+          "output": "cb68fec83e7a1e75a1c003673623a7b0d0be8fb5d5df9e76a57d25329c349001",
+          "ok": true,
+          "stop": "word",
+          "n": 200,
+          "limit": 320,
+          "stop_marker": "other",
+          "cached": 0,
+          "prompt": 272,
+          "pp_ms": 867.161,
+          "decode_ms": 5447.233,
+          "first_ms": 5886.47,
+          "wall_ms": 11334.3,
+          "accepted": 177,
+          "proposed": 195,
+          "offset_ms": 0.24,
+          "end_ms": 11338.22
+        },
+        {
+          "name": "lock",
+          "group": "refactor",
+          "request": "fe8cc78b8cbf9e540cc18cddc4645a394f72c53d2a7416be5a27e1156b14b378",
+          "output": "85042c66d092ff967648f6ad12e27bfecb88ef27626698b8e3e7191ecad2a69f",
+          "ok": true,
+          "stop": "word",
+          "n": 205,
+          "limit": 300,
+          "stop_marker": "other",
+          "cached": 0,
+          "prompt": 318,
+          "pp_ms": 890.985,
+          "decode_ms": 11270.552,
+          "first_ms": 897.79,
+          "wall_ms": 12167.2,
+          "accepted": 165,
+          "proposed": 276,
+          "offset_ms": 0.41,
+          "end_ms": 12168.34
+        },
+        {
+          "name": "market",
+          "group": "edit",
+          "request": "49a06bdbc22d2df2cccba7b3a9a38cfd7e24d1892ce146c323b9e8f932626946",
+          "output": "d913c24339f9c6b3a64d111a81aa14080c2e2498de8a48049f2a2a4b3d00bf69",
+          "ok": true,
+          "stop": "eos",
+          "n": 136,
+          "limit": 192,
+          "stop_marker": null,
+          "cached": 0,
+          "prompt": 198,
+          "pp_ms": 819.804,
+          "decode_ms": 2498.12,
+          "first_ms": 12164.05,
+          "wall_ms": 14662.4,
+          "accepted": 123,
+          "proposed": 126,
+          "offset_ms": 0.61,
+          "end_ms": 14663.11
+        },
+        {
+          "name": "audio_upload",
+          "group": "edit",
+          "request": "a1895dee5c9d631276b8057cf2e29751ef5b756581b39da9cd2770bc64cd516c",
+          "output": "7019f63f1ae456f74c7c77e5f2f55779c9da0c041c10857fc60ffea6c34c8f71",
+          "ok": true,
+          "stop": "eos",
+          "n": 121,
+          "limit": 192,
+          "stop_marker": null,
+          "cached": 0,
+          "prompt": 177,
+          "pp_ms": 899.831,
+          "decode_ms": 4106.874,
+          "first_ms": 905.09,
+          "wall_ms": 5013.21,
+          "accepted": 107,
+          "proposed": 129,
+          "offset_ms": 0.03,
+          "end_ms": 5013.58
+        }
+      ]
+    },
+    {
+      "group": "four",
+      "repeat": 1,
+      "wall_s": 13.39628,
+      "sum_tps": 49.42,
+      "median_first_ms": 2776.86,
+      "last_first_ms": 8325.82,
+      "failed": [],
+      "rows": [
+        {
+          "name": "invoice",
+          "group": "refactor",
+          "request": "9f8174bfd79245d58235fb4afea6c34cf7638ad2ecbd8939d86dcd2410de0670",
+          "output": "cb68fec83e7a1e75a1c003673623a7b0d0be8fb5d5df9e76a57d25329c349001",
+          "ok": true,
+          "stop": "word",
+          "n": 200,
+          "limit": 320,
+          "stop_marker": "other",
+          "cached": 0,
+          "prompt": 272,
+          "pp_ms": 856.275,
+          "decode_ms": 6588.785,
+          "first_ms": 872.46,
+          "wall_ms": 7462.26,
+          "accepted": 174,
+          "proposed": 213,
+          "offset_ms": 0.19,
+          "end_ms": 7463.25
+        },
+        {
+          "name": "lock",
+          "group": "refactor",
+          "request": "fe8cc78b8cbf9e540cc18cddc4645a394f72c53d2a7416be5a27e1156b14b378",
+          "output": "85042c66d092ff967648f6ad12e27bfecb88ef27626698b8e3e7191ecad2a69f",
+          "ok": true,
+          "stop": "word",
+          "n": 205,
+          "limit": 300,
+          "stop_marker": "other",
+          "cached": 0,
+          "prompt": 318,
+          "pp_ms": 844.319,
+          "decode_ms": 5069.238,
+          "first_ms": 8325.46,
+          "wall_ms": 13395.57,
+          "accepted": 176,
+          "proposed": 219,
+          "offset_ms": 0.36,
+          "end_ms": 13396.28
+        },
+        {
+          "name": "market",
+          "group": "edit",
+          "request": "49a06bdbc22d2df2cccba7b3a9a38cfd7e24d1892ce146c323b9e8f932626946",
+          "output": "d913c24339f9c6b3a64d111a81aa14080c2e2498de8a48049f2a2a4b3d00bf69",
+          "ok": true,
+          "stop": "eos",
+          "n": 136,
+          "limit": 192,
+          "stop_marker": null,
+          "cached": 0,
+          "prompt": 198,
+          "pp_ms": 862.667,
+          "decode_ms": 2975.914,
+          "first_ms": 878.59,
+          "wall_ms": 3855.25,
+          "accepted": 123,
+          "proposed": 126,
+          "offset_ms": 0.49,
+          "end_ms": 3855.83
+        },
+        {
+          "name": "audio_upload",
+          "group": "edit",
+          "request": "a1895dee5c9d631276b8057cf2e29751ef5b756581b39da9cd2770bc64cd516c",
+          "output": "7019f63f1ae456f74c7c77e5f2f55779c9da0c041c10857fc60ffea6c34c8f71",
+          "ok": true,
+          "stop": "eos",
+          "n": 121,
+          "limit": 192,
+          "stop_marker": null,
+          "cached": 0,
+          "prompt": 177,
+          "pp_ms": 794.675,
+          "decode_ms": 3893.759,
+          "first_ms": 4674.62,
+          "wall_ms": 8568.96,
+          "accepted": 106,
+          "proposed": 129,
+          "offset_ms": 0.02,
+          "end_ms": 8569.12
+        }
+      ]
+    },
+    {
+      "group": "four",
+      "repeat": 2,
+      "wall_s": 13.54305,
+      "sum_tps": 48.88,
+      "median_first_ms": 2785.57,
+      "last_first_ms": 9050.84,
+      "failed": [],
+      "rows": [
+        {
+          "name": "invoice",
+          "group": "refactor",
+          "request": "9f8174bfd79245d58235fb4afea6c34cf7638ad2ecbd8939d86dcd2410de0670",
+          "output": "cb68fec83e7a1e75a1c003673623a7b0d0be8fb5d5df9e76a57d25329c349001",
+          "ok": true,
+          "stop": "word",
+          "n": 200,
+          "limit": 320,
+          "stop_marker": "other",
+          "cached": 0,
+          "prompt": 272,
+          "pp_ms": 845.393,
+          "decode_ms": 4490.653,
+          "first_ms": 9050.08,
+          "wall_ms": 13541.49,
+          "accepted": 177,
+          "proposed": 195,
+          "offset_ms": 0.76,
+          "end_ms": 13543.05
+        },
+        {
+          "name": "lock",
+          "group": "refactor",
+          "request": "fe8cc78b8cbf9e540cc18cddc4645a394f72c53d2a7416be5a27e1156b14b378",
+          "output": "85042c66d092ff967648f6ad12e27bfecb88ef27626698b8e3e7191ecad2a69f",
+          "ok": true,
+          "stop": "word",
+          "n": 205,
+          "limit": 300,
+          "stop_marker": "other",
+          "cached": 0,
+          "prompt": 318,
+          "pp_ms": 850.22,
+          "decode_ms": 10529.616,
+          "first_ms": 855.68,
+          "wall_ms": 11386.15,
+          "accepted": 164,
+          "proposed": 276,
+          "offset_ms": 0.23,
+          "end_ms": 11386.56
+        },
+        {
+          "name": "market",
+          "group": "edit",
+          "request": "49a06bdbc22d2df2cccba7b3a9a38cfd7e24d1892ce146c323b9e8f932626946",
+          "output": "d913c24339f9c6b3a64d111a81aa14080c2e2498de8a48049f2a2a4b3d00bf69",
+          "ok": true,
+          "stop": "eos",
+          "n": 136,
+          "limit": 192,
+          "stop_marker": null,
+          "cached": 0,
+          "prompt": 198,
+          "pp_ms": 856.916,
+          "decode_ms": 2989.254,
+          "first_ms": 862.13,
+          "wall_ms": 3851.88,
+          "accepted": 123,
+          "proposed": 126,
+          "offset_ms": 0.53,
+          "end_ms": 3852.54
+        },
+        {
+          "name": "audio_upload",
+          "group": "edit",
+          "request": "a1895dee5c9d631276b8057cf2e29751ef5b756581b39da9cd2770bc64cd516c",
+          "output": "7019f63f1ae456f74c7c77e5f2f55779c9da0c041c10857fc60ffea6c34c8f71",
+          "ok": true,
+          "stop": "eos",
+          "n": 121,
+          "limit": 192,
+          "stop_marker": null,
+          "cached": 0,
+          "prompt": 177,
+          "pp_ms": 839.073,
+          "decode_ms": 3493.122,
+          "first_ms": 4708.45,
+          "wall_ms": 8201.96,
+          "accepted": 107,
+          "proposed": 129,
+          "offset_ms": 0.03,
+          "end_ms": 8202.15
+        }
+      ]
+    }
+  ],
+  "min_free_mib": 2964,
+  "ready_s": 20.927,
+  "ctx": 65536,
+  "first_scores": {
+    "group": "edit",
+    "batches": [
+      {
+        "repeat": 0,
+        "mode": "serial",
+        "rows": [
+          {
+            "name": "audio_upload",
+            "prompt": "b1c658e399663d6a86845c0ba7dab7f5fdb550cd5aeeb629df1b2f94c9acc70c",
+            "slot": 0,
+            "cached": 0,
+            "fresh": 177,
+            "newline": false,
+            "top": [
+              [
+                14441,
+                -1.4563833475112915
+              ],
+              [
+                40,
+                -2.091660976409912
+              ],
+              [
+                368,
+                -2.2925686836242676
+              ],
+              [
+                32450,
+                -3.226105213165283
+              ],
+              [
+                7555,
+                -3.2291340827941895
+              ],
+              [
+                1043,
+                -3.5395350456237793
+              ]
+            ]
+          },
+          {
+            "name": "lock",
+            "prompt": "07845959895fa15996d78cbc52eb251dd551d94462be5b3ab484de0ae8c00ec6",
+            "slot": 1,
+            "cached": 0,
+            "fresh": 318,
+            "newline": false,
+            "top": [
+              [
+                1619,
+                -0.012053723447024822
+              ],
+              [
+                2751,
+                -5.480120658874512
+              ],
+              [
+                1488,
+                -6.318805694580078
+              ],
+              [
+                405,
+                -6.822948455810547
+              ],
+              [
+                277,
+                -7.494699478149414
+              ],
+              [
+                18883,
+                -7.772017955780029
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "repeat": 0,
+        "mode": "together",
+        "rows": [
+          {
+            "name": "audio_upload",
+            "prompt": "b1c658e399663d6a86845c0ba7dab7f5fdb550cd5aeeb629df1b2f94c9acc70c",
+            "slot": 0,
+            "cached": 0,
+            "fresh": 177,
+            "newline": false,
+            "top": [
+              [
+                14441,
+                -1.1699389219284058
+              ],
+              [
+                368,
+                -1.8164376020431519
+              ],
+              [
+                220,
+                -3.5226142406463623
+              ],
+              [
+                72,
+                -3.5401077270507812
+              ],
+              [
+                32450,
+                -3.9999005794525146
+              ],
+              [
+                43100,
+                -4.042860984802246
+              ]
+            ]
+          },
+          {
+            "name": "lock",
+            "prompt": "07845959895fa15996d78cbc52eb251dd551d94462be5b3ab484de0ae8c00ec6",
+            "slot": 1,
+            "cached": 0,
+            "fresh": 318,
+            "newline": false,
+            "top": [
+              [
+                1619,
+                -0.016436388716101646
+              ],
+              [
+                2751,
+                -4.930167198181152
+              ],
+              [
+                1488,
+                -6.066298484802246
+              ],
+              [
+                405,
+                -6.888950347900391
+              ],
+              [
+                277,
+                -6.926887512207031
+              ],
+              [
+                2423,
+                -7.568395614624023
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "repeat": 0,
+        "mode": "together",
+        "rows": [
+          {
+            "name": "audio_upload",
+            "prompt": "b1c658e399663d6a86845c0ba7dab7f5fdb550cd5aeeb629df1b2f94c9acc70c",
+            "slot": 1,
+            "cached": 0,
+            "fresh": 177,
+            "newline": false,
+            "top": [
+              [
+                14441,
+                -1.3869651556015015
+              ],
+              [
+                368,
+                -2.048003673553467
+              ],
+              [
+                40,
+                -2.34321928024292
+              ],
+              [
+                7555,
+                -3.0619187355041504
+              ],
+              [
+                72,
+                -3.7314600944519043
+              ],
+              [
+                43100,
+                -3.846007823944092
+              ]
+            ]
+          },
+          {
+            "name": "lock",
+            "prompt": "07845959895fa15996d78cbc52eb251dd551d94462be5b3ab484de0ae8c00ec6",
+            "slot": 0,
+            "cached": 0,
+            "fresh": 318,
+            "newline": false,
+            "top": [
+              [
+                1619,
+                -0.013987396843731403
+              ],
+              [
+                2751,
+                -5.191269874572754
+              ],
+              [
+                1488,
+                -6.379369735717773
+              ],
+              [
+                405,
+                -6.720531463623047
+              ],
+              [
+                277,
+                -7.336243629455566
+              ],
+              [
+                18883,
+                -7.775278091430664
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "repeat": 0,
+        "mode": "serial",
+        "rows": [
+          {
+            "name": "audio_upload",
+            "prompt": "b1c658e399663d6a86845c0ba7dab7f5fdb550cd5aeeb629df1b2f94c9acc70c",
+            "slot": 1,
+            "cached": 0,
+            "fresh": 177,
+            "newline": false,
+            "top": [
+              [
+                14441,
+                -1.4563833475112915
+              ],
+              [
+                40,
+                -2.091660976409912
+              ],
+              [
+                368,
+                -2.2925686836242676
+              ],
+              [
+                32450,
+                -3.226105213165283
+              ],
+              [
+                7555,
+                -3.2291340827941895
+              ],
+              [
+                1043,
+                -3.5395350456237793
+              ]
+            ]
+          },
+          {
+            "name": "lock",
+            "prompt": "07845959895fa15996d78cbc52eb251dd551d94462be5b3ab484de0ae8c00ec6",
+            "slot": 0,
+            "cached": 0,
+            "fresh": 318,
+            "newline": false,
+            "top": [
+              [
+                1619,
+                -0.012053723447024822
+              ],
+              [
+                2751,
+                -5.480120658874512
+              ],
+              [
+                1488,
+                -6.318805694580078
+              ],
+              [
+                405,
+                -6.822948455810547
+              ],
+              [
+                277,
+                -7.494699478149414
+              ],
+              [
+                18883,
+                -7.772017955780029
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "repeat": 1,
+        "mode": "together",
+        "rows": [
+          {
+            "name": "audio_upload",
+            "prompt": "b1c658e399663d6a86845c0ba7dab7f5fdb550cd5aeeb629df1b2f94c9acc70c",
+            "slot": 0,
+            "cached": 0,
+            "fresh": 177,
+            "newline": false,
+            "top": [
+              [
+                14441,
+                -1.1699389219284058
+              ],
+              [
+                368,
+                -1.8164376020431519
+              ],
+              [
+                220,
+                -3.5226142406463623
+              ],
+              [
+                72,
+                -3.5401077270507812
+              ],
+              [
+                32450,
+                -3.9999005794525146
+              ],
+              [
+                43100,
+                -4.042860984802246
+              ]
+            ]
+          },
+          {
+            "name": "lock",
+            "prompt": "07845959895fa15996d78cbc52eb251dd551d94462be5b3ab484de0ae8c00ec6",
+            "slot": 1,
+            "cached": 0,
+            "fresh": 318,
+            "newline": false,
+            "top": [
+              [
+                1619,
+                -0.016436388716101646
+              ],
+              [
+                2751,
+                -4.930167198181152
+              ],
+              [
+                1488,
+                -6.066298484802246
+              ],
+              [
+                405,
+                -6.888950347900391
+              ],
+              [
+                277,
+                -6.926887512207031
+              ],
+              [
+                2423,
+                -7.568395614624023
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "repeat": 1,
+        "mode": "serial",
+        "rows": [
+          {
+            "name": "audio_upload",
+            "prompt": "b1c658e399663d6a86845c0ba7dab7f5fdb550cd5aeeb629df1b2f94c9acc70c",
+            "slot": 0,
+            "cached": 0,
+            "fresh": 177,
+            "newline": false,
+            "top": [
+              [
+                14441,
+                -1.4563833475112915
+              ],
+              [
+                40,
+                -2.091660976409912
+              ],
+              [
+                368,
+                -2.2925686836242676
+              ],
+              [
+                32450,
+                -3.226105213165283
+              ],
+              [
+                7555,
+                -3.2291340827941895
+              ],
+              [
+                1043,
+                -3.5395350456237793
+              ]
+            ]
+          },
+          {
+            "name": "lock",
+            "prompt": "07845959895fa15996d78cbc52eb251dd551d94462be5b3ab484de0ae8c00ec6",
+            "slot": 1,
+            "cached": 0,
+            "fresh": 318,
+            "newline": false,
+            "top": [
+              [
+                1619,
+                -0.012053723447024822
+              ],
+              [
+                2751,
+                -5.480120658874512
+              ],
+              [
+                1488,
+                -6.318805694580078
+              ],
+              [
+                405,
+                -6.822948455810547
+              ],
+              [
+                277,
+                -7.494699478149414
+              ],
+              [
+                18883,
+                -7.772017955780029
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "repeat": 1,
+        "mode": "serial",
+        "rows": [
+          {
+            "name": "audio_upload",
+            "prompt": "b1c658e399663d6a86845c0ba7dab7f5fdb550cd5aeeb629df1b2f94c9acc70c",
+            "slot": 1,
+            "cached": 0,
+            "fresh": 177,
+            "newline": false,
+            "top": [
+              [
+                14441,
+                -1.4563833475112915
+              ],
+              [
+                40,
+                -2.091660976409912
+              ],
+              [
+                368,
+                -2.2925686836242676
+              ],
+              [
+                32450,
+                -3.226105213165283
+              ],
+              [
+                7555,
+                -3.2291340827941895
+              ],
+              [
+                1043,
+                -3.5395350456237793
+              ]
+            ]
+          },
+          {
+            "name": "lock",
+            "prompt": "07845959895fa15996d78cbc52eb251dd551d94462be5b3ab484de0ae8c00ec6",
+            "slot": 0,
+            "cached": 0,
+            "fresh": 318,
+            "newline": false,
+            "top": [
+              [
+                1619,
+                -0.012053723447024822
+              ],
+              [
+                2751,
+                -5.480120658874512
+              ],
+              [
+                1488,
+                -6.318805694580078
+              ],
+              [
+                405,
+                -6.822948455810547
+              ],
+              [
+                277,
+                -7.494699478149414
+              ],
+              [
+                18883,
+                -7.772017955780029
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "repeat": 1,
+        "mode": "together",
+        "rows": [
+          {
+            "name": "audio_upload",
+            "prompt": "b1c658e399663d6a86845c0ba7dab7f5fdb550cd5aeeb629df1b2f94c9acc70c",
+            "slot": 1,
+            "cached": 0,
+            "fresh": 177,
+            "newline": false,
+            "top": [
+              [
+                14441,
+                -1.2939599752426147
+              ],
+              [
+                368,
+                -1.5684789419174194
+              ],
+              [
+                220,
+                -3.481309175491333
+              ],
+              [
+                7555,
+                -3.597686290740967
+              ],
+              [
+                43100,
+                -3.6559672355651855
+              ],
+              [
+                200007,
+                -3.704768419265747
+              ]
+            ]
+          },
+          {
+            "name": "lock",
+            "prompt": "07845959895fa15996d78cbc52eb251dd551d94462be5b3ab484de0ae8c00ec6",
+            "slot": 0,
+            "cached": 0,
+            "fresh": 318,
+            "newline": false,
+            "top": [
+              [
+                1619,
+                -0.011869017966091633
+              ],
+              [
+                2751,
+                -5.522525310516357
+              ],
+              [
+                1488,
+                -6.4037652015686035
+              ],
+              [
+                405,
+                -6.868306636810303
+              ],
+              [
+                277,
+                -7.336254596710205
+              ],
+              [
+                18883,
+                -7.802150249481201
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "repeat": 2,
+        "mode": "serial",
+        "rows": [
+          {
+            "name": "audio_upload",
+            "prompt": "b1c658e399663d6a86845c0ba7dab7f5fdb550cd5aeeb629df1b2f94c9acc70c",
+            "slot": 0,
+            "cached": 0,
+            "fresh": 177,
+            "newline": false,
+            "top": [
+              [
+                14441,
+                -1.4563833475112915
+              ],
+              [
+                40,
+                -2.091660976409912
+              ],
+              [
+                368,
+                -2.2925686836242676
+              ],
+              [
+                32450,
+                -3.226105213165283
+              ],
+              [
+                7555,
+                -3.2291340827941895
+              ],
+              [
+                1043,
+                -3.5395350456237793
+              ]
+            ]
+          },
+          {
+            "name": "lock",
+            "prompt": "07845959895fa15996d78cbc52eb251dd551d94462be5b3ab484de0ae8c00ec6",
+            "slot": 1,
+            "cached": 0,
+            "fresh": 318,
+            "newline": false,
+            "top": [
+              [
+                1619,
+                -0.012053723447024822
+              ],
+              [
+                2751,
+                -5.480120658874512
+              ],
+              [
+                1488,
+                -6.318805694580078
+              ],
+              [
+                405,
+                -6.822948455810547
+              ],
+              [
+                277,
+                -7.494699478149414
+              ],
+              [
+                18883,
+                -7.772017955780029
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "repeat": 2,
+        "mode": "together",
+        "rows": [
+          {
+            "name": "audio_upload",
+            "prompt": "b1c658e399663d6a86845c0ba7dab7f5fdb550cd5aeeb629df1b2f94c9acc70c",
+            "slot": 0,
+            "cached": 0,
+            "fresh": 177,
+            "newline": false,
+            "top": [
+              [
+                14441,
+                -2.2430968284606934
+              ],
+              [
+                32450,
+                -2.591365337371826
+              ],
+              [
+                7555,
+                -2.8577964305877686
+              ],
+              [
+                40,
+                -2.953917980194092
+              ],
+              [
+                368,
+                -3.1278445720672607
+              ],
+              [
+                1043,
+                -3.2301976680755615
+              ]
+            ]
+          },
+          {
+            "name": "lock",
+            "prompt": "07845959895fa15996d78cbc52eb251dd551d94462be5b3ab484de0ae8c00ec6",
+            "slot": 1,
+            "cached": 0,
+            "fresh": 318,
+            "newline": false,
+            "top": [
+              [
+                1619,
+                -0.01596418395638466
+              ],
+              [
+                2751,
+                -5.367183208465576
+              ],
+              [
+                1488,
+                -5.608469486236572
+              ],
+              [
+                405,
+                -6.862607479095459
+              ],
+              [
+                2223,
+                -7.371296405792236
+              ],
+              [
+                6453,
+                -7.6603217124938965
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "repeat": 2,
+        "mode": "together",
+        "rows": [
+          {
+            "name": "audio_upload",
+            "prompt": "b1c658e399663d6a86845c0ba7dab7f5fdb550cd5aeeb629df1b2f94c9acc70c",
+            "slot": 1,
+            "cached": 0,
+            "fresh": 177,
+            "newline": false,
+            "top": [
+              [
+                14441,
+                -1.2939599752426147
+              ],
+              [
+                368,
+                -1.5684789419174194
+              ],
+              [
+                220,
+                -3.481309175491333
+              ],
+              [
+                7555,
+                -3.597686290740967
+              ],
+              [
+                43100,
+                -3.6559672355651855
+              ],
+              [
+                200007,
+                -3.704768419265747
+              ]
+            ]
+          },
+          {
+            "name": "lock",
+            "prompt": "07845959895fa15996d78cbc52eb251dd551d94462be5b3ab484de0ae8c00ec6",
+            "slot": 0,
+            "cached": 0,
+            "fresh": 318,
+            "newline": false,
+            "top": [
+              [
+                1619,
+                -0.011869017966091633
+              ],
+              [
+                2751,
+                -5.522525310516357
+              ],
+              [
+                1488,
+                -6.4037652015686035
+              ],
+              [
+                405,
+                -6.868306636810303
+              ],
+              [
+                277,
+                -7.336254596710205
+              ],
+              [
+                18883,
+                -7.802150249481201
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "repeat": 2,
+        "mode": "serial",
+        "rows": [
+          {
+            "name": "audio_upload",
+            "prompt": "b1c658e399663d6a86845c0ba7dab7f5fdb550cd5aeeb629df1b2f94c9acc70c",
+            "slot": 1,
+            "cached": 0,
+            "fresh": 177,
+            "newline": false,
+            "top": [
+              [
+                14441,
+                -1.4563833475112915
+              ],
+              [
+                40,
+                -2.091660976409912
+              ],
+              [
+                368,
+                -2.2925686836242676
+              ],
+              [
+                32450,
+                -3.226105213165283
+              ],
+              [
+                7555,
+                -3.2291340827941895
+              ],
+              [
+                1043,
+                -3.5395350456237793
+              ]
+            ]
+          },
+          {
+            "name": "lock",
+            "prompt": "07845959895fa15996d78cbc52eb251dd551d94462be5b3ab484de0ae8c00ec6",
+            "slot": 0,
+            "cached": 0,
+            "fresh": 318,
+            "newline": false,
+            "top": [
+              [
+                1619,
+                -0.012053723447024822
+              ],
+              [
+                2751,
+                -5.480120658874512
+              ],
+              [
+                1488,
+                -6.318805694580078
+              ],
+              [
+                405,
+                -6.822948455810547
+              ],
+              [
+                277,
+                -7.494699478149414
+              ],
+              [
+                18883,
+                -7.772017955780029
+              ]
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -21,7 +21,8 @@ APP_FILES = (
     "scripts/models.py", "scripts/smoke.py", "scripts/check_lines.py",
     "scripts/compare.py", "scripts/workloads.py", "scripts/prefill.py",
     "scripts/concurrency.py", "scripts/report_parallel.py", "scripts/probe_slots.py",
-    "scripts/peer_isolation.py", "scripts/disk_reuse.py",
+    "scripts/peer_isolation.py", "scripts/disk_reuse.py", "scripts/warm_peers.py",
+    "scripts/staggered.py", "scripts/first_scores.py",
 )
 WINDOWS_FILES = (
     "start.cmd", "download-models.cmd", "start-spellbreak.cmd", "download-spellbreak.cmd",
