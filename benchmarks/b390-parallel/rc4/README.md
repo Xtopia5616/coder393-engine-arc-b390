@@ -222,3 +222,22 @@ python -B scripts/warm_peers.py --slots 4 --length 9216 --out bench-runs/warm-lo
 python -B scripts/concurrency.py --slots 2 --first-scores line-long --runs 3 --warmup 1 --groups long follow --show-failures --out bench-runs/line-a
 python -B scripts/concurrency.py --slots 2 --first-scores line-long --runs 3 --warmup 1 --groups long follow --show-failures --no-share --no-unified --out bench-runs/line-b
 ```
+
+## 分开缓存与统一缓存
+
+在同一套二进制文件上，按双槽分开、四槽分开、四槽统一、双槽统一的顺序，各启动一个新服务。每次先运行一次 `long` 和 `follow`，再交替运行 8 轮，和此前的诊断分开计数。长提示和追问各含两条请求。统一配置使用共享前缀，分开配置同时关闭统一 KV 和前缀共享。此处为服务就绪后发请求的时间。第一批长提示没有历史，计入预热，不算在正式评分里。
+
+| 配置 | 第一批长提示 / 秒 | 正式长提示中位 / 秒 | 正式追问中位 / 秒 | 追问空回答 | 正式通过 |
+|---|---:|---:|---:|---:|---:|
+| [双槽统一](paired-long-2.json) | 16.82 | 0.911 | 0.704 | 6 | 26/32 |
+| [双槽分开](sep-long-2.json) | 32.69 | 0.923 | 0.942 | 0 | 32/32 |
+| [四槽统一](paired-long-4.json) | 17.95 | 0.912 | 0.910 | 3 | 29/32 |
+| [四槽分开](sep-long-4.json) | 32.01 | 0.940 | 0.923 | 1 | 31/32 |
+
+本次所有失败仍为 `key2` 首词换行。双槽统一的预热追问还有一次同类失败。四槽分开时也出现了一次，说明单次双槽试验全部通过不足以证明这种布局能解决问题。第一批长提示共享很长的前缀，分开时需要各自计算。正式追问每批命中词元数的中位数为统一 18,992、分开 19,007。无正文的请求可能很早就结束，不能按追问的中位耗时决定哪一档更快。
+
+```powershell
+python -B scripts/report_parallel.py benchmarks/b390-parallel/rc4/paired-long-2.json benchmarks/b390-parallel/rc4/sep-long-2.json benchmarks/b390-parallel/rc4/paired-long-4.json benchmarks/b390-parallel/rc4/sep-long-4.json
+```
+
+此命令会因上述空回答返回 1。原始记录保留每个请求的首字时间，每批另有 `first_seen_ms`、`missing_first` 和 `cache_hit_pct`，口径见[并发说明](../../../docs/concurrency.md#查看首字和输入复用)。

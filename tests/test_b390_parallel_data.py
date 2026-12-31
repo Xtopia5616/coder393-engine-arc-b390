@@ -7,7 +7,7 @@ from statistics import median
 import unittest
 
 from scripts import disk_reuse, report_parallel, warm_peers
-from scripts.concurrency import CASES, GROUPS
+from scripts.concurrency import CASES, GROUPS, summarize_burst
 from scripts.peer_isolation import compare_peers
 
 
@@ -16,6 +16,33 @@ ORDER = ["short", "code", "edit", "chat", "generate", "four", "mixed", "isolate4
 
 
 class BenchmarkDataTests(unittest.TestCase):
+    def test_rc4_cache_layout_comparison_preserves_inputs_and_partial_first_text(self):
+        reports = []
+        for slots in (2,4):
+            for label in ("paired","sep"):
+                data = json.loads((DATA/"rc4"/f"{label}-long-{slots}.json").read_bytes())
+                self.assertEqual(data["slots"], slots)
+                self.assertEqual(data["share"], label == "paired")
+                self.assertEqual(data["unified"], label == "paired")
+                self.assertTrue(data["dense"])
+                self.assertEqual(data["runtime"], "1.1.0-rc.4")
+                self.assertEqual(len(data["batches"]), 18)
+                for batch in data["batches"]:
+                    self.assertEqual(batch, summarize_burst(batch["group"], batch["repeat"], batch["rows"]))
+                    self.assertIsNotNone(batch["first_seen_ms"])
+                    if batch["failed"]:
+                        self.assertEqual(batch["failed"], ["key2"])
+                        self.assertEqual(batch["missing_first"], 1)
+                        self.assertIsNone(batch["last_first_ms"])
+                        self.assertIsNone(batch["median_first_ms"])
+                reports.append(data)
+        self.assertTrue(all(r["files"] == reports[0]["files"] for r in reports))
+        summary = report_parallel.compare(reports)["runs"]
+        self.assertEqual([r["checked"] for r in summary], [32]*4)
+        self.assertEqual([r["passed"] for r in summary], [26,32,29,31])
+        self.assertEqual([r["groups"]["follow"]["first_missing"] for r in summary], [6,0,3,1])
+        self.assertTrue(all(r["groups"]["follow"]["speedup"] is None for r in summary))
+
     def test_rc4_disk_restarts_reproduce_both_inputs(self):
         for slots in (2, 4):
             sample = json.loads((DATA/"rc4"/f"disk-{slots}.json").read_bytes())
