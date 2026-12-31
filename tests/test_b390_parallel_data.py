@@ -7,6 +7,7 @@ import unittest
 
 from scripts import report_parallel
 from scripts.concurrency import CASES, GROUPS
+from scripts.peer_isolation import compare_peers
 
 
 DATA = Path(__file__).resolve().parents[1] / "benchmarks" / "b390-parallel"
@@ -14,6 +15,111 @@ ORDER = ["short", "code", "edit", "chat", "generate", "four", "mixed", "isolate4
 
 
 class BenchmarkDataTests(unittest.TestCase):
+    def test_rc4_chat_histories_include_the_previous_exchange_and_their_own_query(self):
+        trials = [json.loads((DATA/"rc4"/f"chat-long-{n}.json").read_bytes()) for n in (2,4)]
+        reports = report_parallel.compare(trials)["runs"]
+        for trial, row, minimum in zip(trials,reports,(9648,9647)):
+            self.assertEqual((row["checked"],row["passed"]), (16,16))
+            self.assertEqual([b["group"] for b in trial["batches"]],["chat-long","chat-follow","chat-four"]*2)
+            self.assertEqual(min(r["cached"] for b in trial["batches"] if b["group"]!="chat-long"
+                                 for r in b["rows"]),minimum)
+            for batch in trial["batches"]:
+                if batch["group"]=="chat-four":
+                    self.assertEqual([r["cached"]+r["prompt"] for r in batch["rows"]],[9656,9656,9676,9679])
+                self.assertTrue(all(r["first_ms"] and r["stop"]=="stop" for r in batch["rows"]))
+
+    def test_rc4_equal_shape_neighbours_leave_both_distributions_unchanged(self):
+        samples = groups = 0
+        trials = []
+        failures = []
+        for n in (2,4):
+            for width in ("", "wide-"):
+                for decode in ("", "decode-"):
+                    tag = f"peers-{width}{decode}{n}"
+                    data = json.loads((DATA/"rc4"/(tag+".json")).read_bytes())
+                    trials.append(data)
+                    self.assertEqual((data["slots"], data["checkpoints"]), (n,0))
+                    p = data["peers"]
+                    steps = 2 if decode else 1
+                    recalculated = compare_peers(p["samples"],["audio_upload","invoice"],n,steps=steps)
+                    self.assertTrue(recalculated["ok"])
+                    self.assertEqual(json.loads(json.dumps(recalculated)), {k:v for k,v in p.items() if k!="samples"})
+                    self.assertEqual(len(p["groups"]),n*2*steps)
+                    self.assertTrue(all(g["spread"]==0 and g["variants"]==4 for g in p["groups"]))
+                    for sample in p["samples"]:
+                        other = 513 if width else 137 if n==2 else 67
+                        self.assertEqual({size-sample["step"] for i,size in enumerate(sample["lengths"])
+                                          if i!=sample["slot"]}, {other})
+                    samples += len(p["samples"])
+                    groups += len(p["groups"])
+                    failures.extend((tag,r["name"],r["output"]) for b in data["batches"]
+                                    for r in b["rows"] if not r["ok"])
+        self.assertEqual((samples,groups), (390,72))
+        # The regular short-answer group follows the standard grading rules
+        # even when the separate masked-neighbour comparison passes.
+        reports = report_parallel.compare(trials)["runs"]
+        self.assertEqual(sum(r["checked"] for r in reports),16)
+        self.assertEqual(sum(r["passed"] for r in reports),14)
+        self.assertEqual([(k,n) for k,n,_ in failures], [("peers-decode-2","ids"),("peers-wide-4","ids")])
+        self.assertEqual(failures[0][-1],failures[1][-1])
+
+    def test_rc4_line_stops_survive_cache_and_attention_controls(self):
+        controls = {
+            "stock": (None, None, 7, 1), "ref": ("reference_attention", True, 5, 1),
+            "noshare": ("share", False, 2, 0), "keep": ("keep_checkpoints", True, 8, 1),
+            "nosib": ("keep_siblings", True, 5, 1), "idle": ("keep_idle", True, 5, 0),
+            "q8": ("qmax", 8, 7, 1), "q32": ("qmax", 32, 5, 1),
+        }
+        runs = [json.loads((DATA/"rc4"/f"raw-{k}.json").read_bytes()) for k in controls]
+        # One comparison verifies the exact request hashes and order across all controls.
+        results = report_parallel.compare(runs)["runs"]
+        for run, result, (key, value, misses, warm) in zip(runs, results, controls.values()):
+            self.assertEqual((run["slots"],run["files"]), (2,runs[0]["files"]))
+            if key:
+                self.assertNotEqual(runs[0][key],value)
+                self.assertEqual(run[key],value)
+            self.assertEqual((result["checked"],result["passed"]), (32,32-misses))
+            self.assertEqual(result["warmup_failed"],["key2"]*warm)
+            self.assertEqual(result["groups"]["follow"]["failed"],["key2"]*misses)
+            self.assertIsNone(result["groups"]["follow"]["speedup"])
+            for batch in run["batches"]:
+                for row in batch["rows"]:
+                    if not row["ok"]:
+                        self.assertEqual((row["stop_marker"],row["n"],row["first_ms"]), ("newline",1,None))
+                        self.assertEqual(row["output"],sha256(b"").hexdigest())
+
+    def test_rc4_cancellation_tail_lengths_hot_slots_and_boundaries(self):
+        for tag in ("stress-2","stress-4","boundary-2","boundary-4","original-2"):
+            data = json.loads((DATA/"rc4"/f"{tag}.json").read_bytes())
+            result = report_parallel.compare([data])["runs"][0]
+            n = data["slots"]
+            self.assertEqual(n,int(tag[-1]))
+            self.assertEqual(data["target"], "original" if tag.startswith("original") else "spellbreak")
+            self.assertTrue(result["checks"]["probe"])
+            probe = data["probe"]
+            tails = [r for b in probe["tails"] for r in b]
+            self.assertEqual([r["limit"] for r in tails], [1,2,3,4,5,6,7,8,9,14,15,16,17,23,31,32])
+            self.assertTrue(all(r["n"]==r["limit"] for r in tails))
+            self.assertEqual([r["slot"] for r in probe["codes"]], list(range(n))*3)
+            self.assertTrue(all(r["ok"] for r in probe["codes"]))
+            if tag.startswith("stress"):
+                self.assertEqual((result["passed"],result["checked"]), (23,24))
+                self.assertEqual(result["groups"]["follow"]["failed"], ["key2"])
+                self.assertTrue(result["checks"]["cancellation"])
+                self.assertTrue(result["checks"]["hot_cache"])
+                rows = [r for b in data["hot_cache"]["batches"] for r in b["rows"]]
+                self.assertEqual(len(rows),30)
+                self.assertTrue(all(r["ok"] for r in rows))
+            elif tag.startswith("boundary"):
+                self.assertEqual(data["ctx"],8192//n)
+                self.assertEqual(len(probe["boundary"]),n)
+                for i, row in enumerate(probe["boundary"]):
+                    self.assertEqual((row["slot"],row["n"],row["limit"]), (i,9+i,9+i))
+                    self.assertEqual(row["prompt"]+row["cached"]+row["n"],data["ctx"]-7)
+                self.assertEqual(result["passed"],4)
+            else:
+                self.assertEqual(result["passed"],10)
+
     def test_rc4_first_token_samples_are_not_graded_as_answers(self):
         folder = DATA/"rc4"
         inputs = {}
