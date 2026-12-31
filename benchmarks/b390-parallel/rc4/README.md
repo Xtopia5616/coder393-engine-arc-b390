@@ -14,6 +14,8 @@
 
 从项目根目录运行下方命令可离线复算。双槽含正式失败，程序应以 1 退出。
 
+表中 `last first ms` 为各轮最后一条请求出现首段正文所需时间的中位数。`p95 first ms` 则汇集同档同组所有正式轮次的单个请求，包含无判据的请求。按从小到大顺序取第 ⌈0.95 × N⌉ 个值，位置从 1 开始。JSON 中的 `first_p95_ms` 保留原始精度，表格按毫秒四舍五入。缺字段或 null 计入 `first_missing`，此时该组 p95 为空，表格显示 `-`。0 毫秒有效。汇总时不读取预热数据的等待时间。用同一脚本复算旧报告无需改写输入文件。
+
 ```powershell
 $d = 'benchmarks/b390-parallel/rc4'
 python -B scripts/report_parallel.py "$d/slots-1.json" "$d/slots-2.json" "$d/slots-4.json"

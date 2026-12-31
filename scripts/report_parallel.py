@@ -84,6 +84,33 @@ def summarize_staggered(data, slots):
     return output
 
 
+def first_latency(rows):
+    """Nearest-rank p95 of all measured clients. Missing text stays visible."""
+    values = []
+    missing = 0
+    for row in rows:
+        value = row.get("first_ms")
+        if value is None:
+            missing += 1
+            continue
+        require((type(value) is int or type(value) is float and math.isfinite(value)) and value >= 0,
+                "Invalid first_ms")
+        values.append(value)
+    if missing or not values:
+        return None, missing
+    # ceil(95 * N / 100) - 1, with no floating-point boundary error.
+    return sorted(values)[(95 * len(values) - 1) // 100], 0
+
+
+def display_p95(value):
+    if value is None:
+        return "-"
+    # Round nonnegative samples half up only at display time. Do not add
+    # 0.5 to a value just below the tie as the sum may round to an integer.
+    whole = math.floor(value)
+    return str(whole + int(value - whole >= 0.5))
+
+
 def compare(runs):
     require(len(runs) > 0, "Provide one or more runs")
     output = {"target": runs[0]["target"], "total_ctx": runs[0]["total_ctx"], "runs": []}
@@ -138,6 +165,7 @@ def compare(runs):
             require(all(requests == [(r["name"], r["request"]) for r in b["rows"]] for b in batches),
                     "Changed request between repetitions")
             rows = [r for b in batches for r in b["rows"]]
+            p95, missing = first_latency(rows)
             first = [b["last_first_ms"] for b in batches]
             times = [b["wall_s"] for b in batches]
             failed = [r["name"] for r in rows if r["ok"] is False]
@@ -155,6 +183,7 @@ def compare(runs):
                 complete_outputs=visible, wall_ratio=ratio, speedup=ratio if comparable else None,
                 sum_tps=median(b["sum_tps"] for b in batches),
                 last_first_ms=None if None in first else median(first),
+                first_p95_ms=p95, first_missing=missing,
                 cached=median(sum(r["cached"] for r in b["rows"]) for b in batches),
                 tokens=median(sum(r["n"] for r in b["rows"]) for b in batches))
         groups = result["groups"].values()
@@ -167,8 +196,9 @@ def compare(runs):
 
 
 def render(report):
-    print("| batch | slots | clients | passed/checked | ungraded | median s | speedup | tokens/s | last first ms |")
-    print("|---|---:|---:|---:|---:|---:|---:|---:|---:|")
+    print("| batch | slots | clients | passed/checked | ungraded | median s | speedup | tokens/s | last first ms | "
+          "p95 first ms | missing first |")
+    print("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
     for group in report["runs"][0]["groups"]:
         for run in report["runs"]:
             row = run["groups"][group]
@@ -176,7 +206,8 @@ def render(report):
             factor = "-" if row["speedup"] is None else f'{row["speedup"]:.2f}x'
             print(f'| {group} | {run["slots"]} | {row["clients"]} | {row["passed"]}/{row["checked"]} | '
                   f'{row["ungraded"]} | {row["wall_s"]:.3f} | {factor} | '
-                  f'{row["sum_tps"]:.2f} | {round(first) if first is not None else "-"} |')
+                  f'{row["sum_tps"]:.2f} | {round(first) if first is not None else "-"} | '
+                  f'{display_p95(row["first_p95_ms"])} | {row["first_missing"]} |')
     print()
     print("Speedup is omitted for failed or incomplete output in either measured group. "
           "Ungraded rows measure generation time only.")
