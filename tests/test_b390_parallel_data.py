@@ -60,6 +60,29 @@ class BenchmarkDataTests(unittest.TestCase):
                 self.assertTrue(group["same_ranking"])
                 self.assertEqual(group["spread"], 0)
 
+    def test_rc4_draft_width_probes_keep_the_strict_invoice_miss(self):
+        controls = [(2,6,16,10.133),(2,4,16,10.175),(4,6,16,14.445),
+                    (4,0,32,13.925),(4,6,32,13.183)]
+        expected = CASES["invoice"][3]
+        start, end = expected.index("        if refunded:"), expected.index("        amount =")
+        alternate = (expected[:start] + '        if refunded or quantity <= 0 or unit_price <= 0 or kind == "gift":\n'
+                     + "            continue\n" + expected[end:] + "\n")
+        for slots, cap, qmax, wall in controls:
+            marker = f"mixcap-{slots}-{cap}-{qmax}"
+            data = json.loads((DATA/"rc4"/(marker+".json")).read_bytes())
+            ref = json.loads((DATA/"rc4"/f"blend-{slots}-auto.json").read_bytes())
+            for field in ("slots","runtime","target","files","total_ctx","couple_copy"):
+                self.assertEqual(data[field],ref[field])
+            self.assertEqual((data["cap"],data["qmax"]),(cap or None,qmax))
+            report = report_parallel.compare([ref,data])["runs"][1]
+            self.assertEqual((report["checked"],report["ungraded"]),(3*slots//2,3*slots//2))
+            self.assertEqual([b["repeat"] for b in data["batches"]],[-1,0,1,2])
+            formal = data["batches"][1:]
+            self.assertEqual(round(median(b["wall_s"] for b in formal),3),wall)
+            misses = [(r["name"],r["output"]) for b in formal for r in b["rows"] if r["ok"] is False]
+            self.assertEqual(misses,[("invoice",sha256(alternate.encode()).hexdigest())]
+                             if slots==4 and cap==6 and qmax==32 else [])
+
     def test_rc4_mixed_generation_keeps_open_responses_out_of_correctness_counts(self):
         expected = {2:[(10.782,9.249),(10.340,6.883)],4:[(13.020,11.002),(13.137,9.103)]}
         for slots, medians in expected.items():
