@@ -23,7 +23,8 @@ APP_FILES = (
     "scripts/concurrency.py", "scripts/report_parallel.py", "scripts/probe_slots.py",
     "scripts/peer_isolation.py", "scripts/disk_reuse.py", "scripts/warm_peers.py",
     "scripts/staggered.py", "scripts/first_scores.py", "scripts/gpu_memory.py", "scripts/gpu_memory.ps1",
-    "scripts/resident.py", "scripts/cache_rotation.py",
+    "scripts/resident.py", "scripts/cache_rotation.py", "scripts/batch_probe.py",
+    "scripts/admission.py", "scripts/byte_scores.py",
 )
 WINDOWS_FILES = (
     "start.cmd", "download-models.cmd", "start-spellbreak.cmd", "download-spellbreak.cmd",

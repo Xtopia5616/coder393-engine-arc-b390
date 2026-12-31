@@ -78,6 +78,7 @@ class WindowsPackageTests(unittest.TestCase):
             archive.extractall(out)
         scripts = out/"coder393-engine-arc-b390"/"scripts"
         for name in ("concurrency", "disk_reuse", "warm_peers", "report_parallel",
+                     "resident", "cache_rotation", "batch_probe", "admission", "byte_scores",
                      "prefill", "compare", "smoke", "models", "check_lines"):
             with self.subTest(name=name):
                 result = subprocess.run([sys.executable, "-I", "-S", "-B", str(scripts/(name+".py")), "--help"],
