@@ -136,3 +136,7 @@ python -B scripts/report_parallel.py "$d/fold-2-evict.json" "$d/fold-2.json" "$d
 python -B scripts/concurrency.py --server runtime/parallel/llama-server.exe --slots 2 --out bench-runs/check-chat-2 --groups chat-long chat-follow chat-four --runs 2 --warmup 0
 python -B scripts/report_parallel.py benchmarks/b390-parallel/rc4/chat-long-2.json benchmarks/b390-parallel/rc4/chat-long-4.json
 ```
+
+## 短答格式复测
+
+保持 `--checkpoints 0 --groups short --runs 12 --warmup 0`，用 `--show-failures` 记录可见输出。[单槽](short-1.json)通过 24/24，[双槽](short-2.json)通过 22/24，[四槽](short-4.json)通过 23/24。三次错误的正文都是 `A17、D09。`，多出句号。完整正文摘要与相邻请求试验另外两次 `ids` 失败完全相同。五次都保留严格评分。

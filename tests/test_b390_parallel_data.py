@@ -15,6 +15,18 @@ ORDER = ["short", "code", "edit", "chat", "generate", "four", "mixed", "isolate4
 
 
 class BenchmarkDataTests(unittest.TestCase):
+    def test_rc4_repeated_short_answers_keep_strict_punctuation_grading(self):
+        trials = [json.loads((DATA/"rc4"/f"short-{n}.json").read_bytes()) for n in (1,2,4)]
+        reports = report_parallel.compare(trials)["runs"]
+        self.assertEqual([(r["passed"],r["checked"]) for r in reports],[(24,24),(22,24),(23,24)])
+        # All three misses were printed in full by --show-failures. Verify
+        # the same visible bytes in the preceding two probe runs too.
+        for key in ("peers-wide-4", "peers-decode-2"):
+            trials.append(json.loads((DATA/"rc4"/(key+".json")).read_bytes()))
+        misses = [(row["name"],row["output"]) for d in trials for b in d["batches"] for row in b["rows"]
+                  if row["ok"] is False]
+        self.assertEqual(misses,[("ids",sha256("A17、D09。".encode()).hexdigest())]*5)
+
     def test_rc4_chat_histories_include_the_previous_exchange_and_their_own_query(self):
         trials = [json.loads((DATA/"rc4"/f"chat-long-{n}.json").read_bytes()) for n in (2,4)]
         reports = report_parallel.compare(trials)["runs"]
