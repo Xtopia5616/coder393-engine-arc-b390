@@ -35,21 +35,26 @@ class BenchmarkDataTests(unittest.TestCase):
             self.assertEqual(pairs, [(9503, 4), (9503, 4)])
 
     def test_rc4_peers_on_restored_histories(self):
-        for slots, scored in ((2, 48), (4, 128)):
-            sample = json.loads((DATA/"rc4"/f"warm-{slots}.json").read_bytes())
+        for slots, length, variant in ((2,3072,"warm"), (4,3072,"warm"),
+                                       (2,9216,"warm-long"), (4,9216,"warm-long")):
+            sample = json.loads((DATA/"rc4"/f"{variant}-{slots}.json").read_bytes())
             baseline = json.loads((DATA/"rc4"/f"slots-{slots}.json").read_bytes())
             self.assertTrue(sample["complete"] and sample["keep_idle"])
-            self.assertEqual(sample["length"], 3072)
+            self.assertEqual(sample["length"], length)
             for key in ("runtime", "files", "slots", "target"):
                 self.assertEqual(sample[key], baseline[key])
             processes = sample["processes"]
+            self.assertEqual(len(processes),5)
             for proc in processes:
+                self.assertTrue(proc["complete"])
+                self.assertEqual(proc["restores"],slots)
+                self.assertEqual(len(proc["samples"]),8*slots)
                 self.assertEqual(proc["ctx"] * slots, 131072)
                 self.assertGreaterEqual(proc["min_free_mib"], 256)
             result = warm_peers.compare(processes, slots)
             self.assertEqual(json.loads(json.dumps(result, allow_nan=False)), sample["comparison"])
             self.assertTrue(result["ok"])
-            self.assertEqual(result["scored"], scored)
+            self.assertEqual(result["scored"], 8*(5*slots-4))
             self.assertEqual(len(result["groups"]), 8 * slots)
             for group in result["groups"]:
                 self.assertTrue(group["same_ranking"])
