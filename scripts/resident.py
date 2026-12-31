@@ -12,7 +12,7 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from launcher import run
-from scripts.compare import binary_id, check, check_idle, service
+from scripts.compare import binary_id, check, check_idle, save_report, service
 from scripts.concurrency import CASES
 from scripts.probe_slots import together, post
 from scripts.warm_peers import fingerprint
@@ -281,9 +281,7 @@ def execute(args):
         info["gpu_process"] = {}
 
     def save():
-        tmp = args.out/"partial.tmp"
-        tmp.write_text(json.dumps(info,indent=1,allow_nan=False)+"\n",encoding="utf8")
-        tmp.replace(args.out/"run.json")
+        save_report(args.out/"run.json", info, indent=1)
 
     save()
     try:

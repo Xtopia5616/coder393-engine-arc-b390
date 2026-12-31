@@ -13,6 +13,55 @@ from unittest.mock import Mock, patch
 from scripts import compare, report, workloads
 
 
+class SnapshotWriteTests(unittest.TestCase):
+    @unittest.skipUnless(os.name == "nt", "Windows file sharing")
+    def test_polling_reader_sees_a_complete_file_and_can_release_it_for_replace(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)/"run.json"
+            compare.save_report(path, {"turn": 0})
+            with path.open("rb") as reader:
+                def release(delay):
+                    self.assertGreater(delay, 0)
+                    self.assertEqual(json.load(reader), {"turn": 0})
+                    reader.close()
+
+                with patch.object(compare.time, "sleep", side_effect=release) as wait:
+                    compare.save_report(path, {"turn": 1, "result": "通过"}, ensure_ascii=False)
+                self.assertEqual(wait.call_count, 1)
+            self.assertIn("通过", path.read_text(encoding="utf8"))
+            self.assertEqual(json.loads(path.read_bytes())["turn"], 1)
+            self.assertEqual(list(path.parent.iterdir()), [path])
+
+    def test_windows_retry_is_bounded_and_preserves_previous_report(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)/"run.json"
+            compare.save_report(path, {"complete": False})
+            before = path.read_bytes()
+            for code in (5, 32, 33, 112, None):
+                exc = PermissionError("busy")
+                if code is not None:
+                    exc.winerror = code
+                with self.subTest(code=code), patch.object(Path, "replace", side_effect=exc) as replace, \
+                        patch.object(compare.time, "sleep") as wait:
+                    with self.assertRaises(PermissionError):
+                        compare.save_report(path, {"complete": True})
+                    expected = 8 if code in (5, 32, 33) else 1
+                    self.assertEqual(replace.call_count, expected)
+                    self.assertEqual(wait.call_count, expected-1)
+                    self.assertLess(sum(c.args[0] for c in wait.call_args_list), 1)
+                    self.assertEqual(path.read_bytes(), before)
+                    self.assertEqual(list(path.parent.iterdir()), [path])
+
+    def test_invalid_json_never_replaces_a_valid_snapshot(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)/"run.json"
+            compare.save_report(path, {"turn": 1})
+            with self.assertRaises(ValueError):
+                compare.save_report(path, {"ms": float("nan")})
+            self.assertEqual(json.loads(path.read_bytes()), {"turn": 1})
+            self.assertEqual(list(path.parent.iterdir()), [path])
+
+
 class CommandTests(unittest.TestCase):
     def test_binary_id_includes_kv_and_draft_changes_but_excludes_unrelated_files(self):
         with tempfile.TemporaryDirectory() as directory:

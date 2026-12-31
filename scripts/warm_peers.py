@@ -9,7 +9,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from launcher import run
-from scripts.compare import binary_id, check, check_idle, digest, service
+from scripts.compare import binary_id, check, check_idle, digest, save_report, service
 from scripts.peer_isolation import compare_peers
 from scripts.probe_slots import post
 
@@ -174,9 +174,7 @@ def main():
               target="original" if args.original else "spellbreak", processes=[])
 
     def save():
-        tmp=path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(data,indent=1)+"\n",encoding="utf8")
-        tmp.replace(path)
+        save_report(path, data, indent=1)
 
     try:
         for step,layout in enumerate(layouts(args.slots)):

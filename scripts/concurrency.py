@@ -16,7 +16,7 @@ from urllib.request import build_opener, ProxyHandler, Request
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from launcher import run
-from scripts.compare import binary_id, check, check_idle, clock, digest, measure, payload_for, service
+from scripts.compare import binary_id, check, check_idle, clock, digest, measure, payload_for, save_report, service
 from scripts.workloads import tasks, correct
 from scripts.probe_slots import probe, prefix_probe, growth_probe, fold_probe, post, together, validate
 from scripts.peer_isolation import probe as probe_peers
@@ -420,9 +420,7 @@ def execute(args):
     if args.gpu_memory:
         info["gpu_process"] = {}
     def save():
-        tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(info, indent=2)+"\n", encoding="utf8")
-        tmp.replace(path)
+        save_report(path, info)
     save()
     try:
         with service(cmd, env, args.out / "server.log", info) as (client, base):

@@ -10,6 +10,7 @@ import signal
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from urllib.request import build_opener, ProxyHandler, Request
@@ -24,6 +25,30 @@ PROFILES = ("plain", "stock3", "stock6", "stock15", "b390")
 DRAFT_FLAGS = ("-ctkd", "-ctvd", "--spec-type", "-md", "-ngld",
                "--spec-draft-n-max", "--spec-draft-sampling")
 clock = time.perf_counter
+
+
+def save_report(path, data, *, indent=2, ensure_ascii=True):
+    """Publish one complete JSON snapshot, even when a Windows reader is polling it."""
+    payload = json.dumps(data, indent=indent, ensure_ascii=ensure_ascii, allow_nan=False) + "\n"
+    output = tempfile.NamedTemporaryFile(dir=path.parent, prefix=path.name+".", suffix=".tmp",
+                                         mode="w", encoding="utf8", delete=False)
+    tmp = Path(output.name)
+    try:
+        with output:
+            output.write(payload)
+        # A reader opened without FILE_SHARE_DELETE can briefly prevent
+        # replacement. Retry the rename only, never an inference request.
+        for attempt in range(8):
+            try:
+                tmp.replace(path)
+                return
+            except OSError as exc:
+                if getattr(exc, "winerror", None) not in (5, 32, 33) or attempt == 7:
+                    raise
+                time.sleep(min(0.01 * 2**attempt, 0.2))
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
 
 
 def command(args, profile, port):
@@ -243,7 +268,7 @@ def execute(args, profile):
     info = dict(profile=profile, version=run.version(), files=binary_id(Path(cmd[0])),
                 complete=False, rows=rows)
     def save():
-        dest.write_text(json.dumps(info, ensure_ascii=False, indent=2)+"\n", encoding="utf8")
+        save_report(dest, info, ensure_ascii=False)
     with service(cmd, env, label.with_suffix(".log"), info) as (client, base):
         measure(client, base, ("warm", "warm", "def add(a,b):\n    return a+b\n\ndef sub(a,b):\n", None, 32, []))
         for case in tasks():

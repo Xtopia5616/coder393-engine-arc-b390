@@ -1,6 +1,5 @@
 """Cold and warm server processes, with an isolated temporary disk prompt cache."""
 import argparse
-import json
 from pathlib import Path
 import socket
 import sys
@@ -9,7 +8,7 @@ from tempfile import TemporaryDirectory
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from launcher import run
-from scripts.compare import binary_id, check, check_idle, service
+from scripts.compare import binary_id, check, check_idle, save_report, service
 from scripts.concurrency import burst
 
 
@@ -72,7 +71,7 @@ def main():
             validate(cold["batch"], warm["batch"], warm["loads"])
         data["complete"] = True
     finally:
-        output.write_text(json.dumps(data, indent=2)+"\n", encoding="utf8")
+        save_report(output, data)
 
 
 if __name__ == "__main__":
