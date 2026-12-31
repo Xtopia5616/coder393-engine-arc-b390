@@ -8,6 +8,8 @@
 #include <algorithm>
 #include <cmath>
 #include <memory>
+#include <utility>
+#include <vector>
 
 namespace {
 constexpr uint32_t queries = 16, capacity = 32768, splits_max = 12;
@@ -45,6 +47,16 @@ int polarity(uint32_t index) { return index%2 ? -1 : 1; }
 int feature(uint32_t index) { return int(index%5) - 2; }
 int channel(uint32_t h, uint32_t d) { return int((d + 2*h)%3) - 1; }
 
+template<class Element>
+void write_block(uint16_t * block, int sign, uint16_t magnitude, Element element) {
+    block[0] = uint16_t(magnitude | (sign < 0 ? 0x8000 : 0));
+    const auto nibble = [&](uint32_t d) { return uint16_t(8 + sign*element(d)); };
+    for (uint32_t i = 0; i < 8; ++i) {
+        block[1+i] = uint16_t(nibble(2*i) | (nibble(2*i+16) << 4) |
+                               (nibble(2*i+1) << 8) | (nibble(2*i+17) << 12));
+    }
+}
+
 void prepare(fixture & f, shape s) {
     std::memset(&f, 0, sizeof(f));
     for (uint32_t q = 0; q < s.nq; ++q) {
@@ -62,15 +74,10 @@ void prepare(fixture & f, shape s) {
                 const int sign = polarity(k+b);
                 for (bool value : {false, true}) {
                     auto * block = value ? f.v[k][h][b] : f.k[k][h][b];
-                    block[0] = sign > 0 ? 0x3c00 : 0xbc00;
-                    const auto nibble = [&](uint32_t d) {
+                    write_block(block, sign, 0x3c00, [&](uint32_t d) {
                         const int v = value ? feature(k)*channel(h, b*32+d) : polarity(h);
-                        return uint16_t(8 + sign*(any ? v : 7));
-                    };
-                    for (uint32_t j = 0; j < 8; ++j) {
-                        block[j+1] = uint16_t(nibble(2*j) | (nibble(2*j+1) << 8) |
-                                              (nibble(16+2*j) << 4) | (nibble(17+2*j) << 12));
-                    }
+                        return any ? v : 7;
+                    });
                 }
             }
         }
@@ -120,6 +127,139 @@ void verify(const fixture & f, shape s) {
     if (scores || values) throw std::runtime_error("Disjoint attention differs from CPU reference");
 }
 
+// Compare the same four logical histories before and after a physical
+// permutation. In a separate run change every key and value of just one
+// history while keeping its positions fixed. Nonuniform logits exercise the
+// online softmax, including splits with no keys for the query being checked.
+constexpr uint32_t rows = 2304, histories = 4, per_slot = 3, nq = histories*per_slot;
+constexpr uint32_t starts[] = {0, 512, 1035, 1569, 2114};
+
+uint32_t logical(uint32_t k, bool scatter) {
+    // The first history stays in place. 19 is coprime to the remaining 1792.
+    return scatter && k >= 512 ? 512 + (k-512)*19 % (rows-512) : k;
+}
+
+uint32_t source(uint32_t k, bool edit) {
+    return edit && k >= starts[1] && k < starts[2] ? k+937 : k;
+}
+
+int key_at(uint32_t k, uint32_t h) {
+    return int((k*37u + h*5u + k*k/7u) % 15u) - 7;
+}
+
+int value_at(uint32_t k, uint32_t h, uint32_t d) {
+    return int(((k+1)*(d+17) + h*3u + k/13u + d/7u) % 15u) - 7;
+}
+
+void prepare_layout(fixture & f, bool scatter, bool edit) {
+    for (uint32_t q = 0; q < nq; ++q) {
+        for (uint32_t h = 0; h < qheads; ++h) {
+            std::fill_n(f.q[q][h], dim, 0.125f*polarity(q+h));
+        }
+        const uint32_t slot = q/per_slot;
+        for (uint32_t k = 0; k < rows; ++k) {
+            const uint32_t j = logical(k, scatter);
+            f.mask[q][k] = (j >= starts[slot] && j < starts[slot+1] - (per_slot-1-q%per_slot)) ? 0 : 0xfc00;
+        }
+    }
+    for (uint32_t k = 0; k < rows; ++k) {
+        const uint32_t j = source(logical(k, scatter), edit);
+        for (uint32_t h = 0; h < heads; ++h) {
+            for (uint32_t b = 0; b < dim/32; ++b) {
+                const int sign = polarity(j+h+b);
+                for (bool value : {false, true}) {
+                    auto * block = value ? f.v[k][h][b] : f.k[k][h][b];
+                    // Magnitudes 1/8 for values, 1/4 for keys.
+                    write_block(block, sign, value ? 0x3000 : 0x3400, [&](uint32_t d) {
+                        return value ? value_at(j, h, b*32+d) : key_at(j, h);
+                    });
+                }
+            }
+        }
+    }
+}
+
+// Recombine GPU partials in double precision. Compute the reference directly
+// from the logical sequence without reading the GPU mask or emulating its tiles.
+using output = std::vector<double>;
+output check_layout(const fixture & f, bool edit) {
+    constexpr uint32_t splits = 10;
+    output result;
+    double max_error = 0;
+    for (uint32_t q = 0; q < nq; ++q) {
+        const uint32_t seq = q/per_slot;
+        const uint32_t end = starts[seq+1] - (per_slot-1-q%per_slot);
+        for (uint32_t h = 0; h < qheads; ++h) {
+            double ref[dim] = {}, actual[dim] = {}, denom = 0, weight = 0;
+            for (uint32_t j = starts[seq]; j < end; ++j) {
+                const uint32_t k = source(j, edit);
+                // 128 identical terms * query (1/8) * key (1/4) * scale (1/8).
+                const double w = std::exp(0.5*polarity(q+h)*key_at(k, h/gqa));
+                denom += w;
+                for (uint32_t d = 0; d < dim; ++d) ref[d] += w*0.125*value_at(k, h/gqa, d);
+            }
+            for (uint32_t s = 0; s < splits; ++s) {
+                const uint32_t i = (q*qheads+h)*splits+s;
+                const double w = std::exp2(f.ml[i][0]);
+                weight += w*f.ml[i][1];
+                for (uint32_t d = 0; d < dim; ++d) actual[d] += w*f.out[i][d];
+            }
+            if (!std::isfinite(weight) || std::abs(weight/denom-1) > 2e-5) {
+                throw std::runtime_error("Wrong softmax denominator after relocating keys");
+            }
+            for (uint32_t d = 0; d < dim; ++d) {
+                const double y = actual[d]/weight;
+                if (!std::isfinite(y)) throw std::runtime_error("Non-finite attention");
+                max_error = std::max(max_error, std::abs(y-ref[d]/denom));
+                result.push_back(y);
+            }
+        }
+    }
+    std::printf("layout CPU check: %zu values, max absolute error %.8f\n", result.size(), max_error);
+    // The matrix product accumulates values in half precision.
+    if (max_error > 0.002) throw std::runtime_error("Attention differs from logical history");
+    return result;
+}
+
+void relocate(b390_test::kernel & kernel, fixture & f) {
+    uint32_t pc[] = {nq, rows, qheads, heads, gqa, qheads*dim/4, dim/4, capacity,
+                     heads*stride, stride, heads*stride, stride, 0, 2, 10, 0};
+    const float scale = 0.125f;
+    std::memcpy(&pc[12], &scale, sizeof(scale));
+    output first;
+    for (bool scatter : {false, true}) {
+        output before;
+        for (bool edit : {false, true}) {
+            prepare_layout(f, scatter, edit);
+            kernel.run(f, pc, heads, 10, (nq+7)/8);
+            auto values = check_layout(f, edit);
+            if (!edit) {
+                before = std::move(values);
+                continue;
+            }
+            constexpr size_t group = per_slot*qheads*dim;
+            for (size_t i = 0; i < histories; ++i) {
+                const bool equal = std::equal(before.begin()+i*group, before.begin()+(i+1)*group,
+                                              values.begin()+i*group);
+                if (equal == (i == 1)) throw std::runtime_error("Peer edit affected wrong history");
+            }
+        }
+        if (scatter) {
+            size_t changes = 0;
+            double delta = 0;
+            for (size_t i = 0; i < first.size(); ++i) {
+                if (i < per_slot*qheads*dim && first[i] != before[i]) {
+                    throw std::runtime_error("Relocating peers changed the stationary history");
+                }
+                changes += first[i] != before[i];
+                delta = std::max(delta, std::abs(first[i]-before[i]));
+            }
+            std::printf("layout changes: %zu/%zu, max delta %.8f\n", changes, first.size(), delta);
+        }
+        first = std::move(before);
+    }
+}
+
 void exercise(vk::PhysicalDevice gpu) {
     auto f = std::make_unique<fixture>();
 #define FIELD(member) {offsetof(fixture, member), sizeof(f->member)}
@@ -135,6 +275,7 @@ void exercise(vk::PhysicalDevice gpu) {
         kernel.run(*f, pc, heads, s.splits, (s.nq+7)/8);
         verify(*f, s);
     }
+    relocate(kernel, *f);
 }
 } // namespace
 
