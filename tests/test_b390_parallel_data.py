@@ -16,6 +16,42 @@ ORDER = ["short", "code", "edit", "chat", "generate", "four", "mixed", "isolate4
 
 
 class BenchmarkDataTests(unittest.TestCase):
+    def test_rc4_separate_cache_full_workload(self):
+        reports = []
+        for slots in (2, 4):
+            common, split = [json.loads((DATA/"rc4"/f"{label}-{slots}.json").read_bytes())
+                             for label in ("slots", "separate")]
+            reports.extend((common, split))
+            self.assertEqual(common["files"], split["files"])
+            self.assertEqual(common["slots"], split["slots"])
+            self.assertEqual(split["slots"], slots)
+            for d in (common, split):
+                self.assertTrue(d["complete"] and d["dense"])
+                self.assertEqual(d["unified"], d is common)
+                self.assertEqual(d["share"], d is common)
+                self.assertGreaterEqual(d["min_free_mib"], 256)
+                self.assertEqual([b["group"] for b in d["batches"]], ORDER*4)
+            for a, b in zip(common["batches"], split["batches"], strict=True):
+                self.assertEqual(a["repeat"], b["repeat"])
+                self.assertEqual([(r["name"], r["request"]) for r in a["rows"]],
+                                 [(r["name"], r["request"]) for r in b["rows"]])
+                for batch in (a, b):
+                    stats = summarize_burst(batch["group"], batch["repeat"], batch["rows"])
+                    self.assertEqual({k:stats[k] for k in batch}, batch)
+                self.assertTrue({"missing_first","cache_hit_pct","first_seen_ms"} <= b.keys())
+        summary = report_parallel.compare(reports)["runs"]
+        self.assertEqual([(r["passed"],r["checked"]) for r in summary], [(71,72),(72,72),(72,72),(70,72)])
+
+        def typical(d, key):
+            rows = [b for b in d["batches"] if b["group"]==key and b["repeat"]>=0]
+            return (round(median(b["wall_s"] for b in rows), 3),
+                    median(sum(r["cached"] for r in b["rows"]) for b in rows))
+
+        self.assertEqual([typical(d,"isolate4") for d in reports],
+                         [(1.015,8066), (12.496,1965), (0.946,8066), (16.194,0)])
+        self.assertEqual([typical(d,"prefix4") for d in reports],
+                         [(1.568,11854), (11.381,5928), (1.23,11855), (17.174,2967)])
+
     def test_rc4_cache_layout_comparison_preserves_inputs_and_partial_first_text(self):
         reports = []
         for slots in (2,4):
