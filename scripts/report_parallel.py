@@ -148,6 +148,23 @@ def display_p95(value):
     return str(whole + int(value - whole >= 0.5))
 
 
+def cache_activity(data):
+    """Count released snapshot references separately from full prompt evictions."""
+    trace = data.get("dispatch", {})
+    if "cache_evictions" not in trace and "cache_trim" not in trace:
+        return None
+    evictions = trace.get("cache_evictions")
+    require(type(evictions) is int and evictions >= 0, "Invalid eviction count")
+    trim = trace.get("cache_trim", dict(events=0, points=0, bytes=0))
+    require(isinstance(trim, dict) and all(type(trim.get(k)) is int for k in ("events", "points", "bytes")),
+            "Invalid pressure statistics")
+    if "cache_trim" in trace:
+        require(0 < trim["events"] <= trim["points"] <= trim["bytes"] and not data.get("no_cache_trim") and
+                not data.get("keep_checkpoints"), "Unexpected checkpoint removal")
+    return dict(evicted=evictions, trimmed_points=trim["points"], trimmed_bytes=trim["bytes"],
+                trim_events=trim["events"])
+
+
 def compare(runs):
     require(len(runs) > 0, "Provide one or more runs")
     output = {"target": runs[0]["target"], "total_ctx": runs[0]["total_ctx"], "runs": []}
@@ -195,6 +212,9 @@ def compare(runs):
                       cache_ram_mib=budget,
                       ready_s=run.get("ready_s"), min_free_mib=run.get("min_free_mib"),
                       repeats=len(measured), warmup_failed=warm_failures, groups={})
+        activity = cache_activity(run)
+        if activity is not None:
+            result["cache_activity"] = activity
         if "batch_size" in run:
             result["batch_size"] = run["batch_size"]
             result["ub512_mode"] = run.get("ub512_mode")
@@ -263,6 +283,10 @@ def render(report):
         warm = ", ".join(run["warmup_failed"]) or "none"
         print(f'- {run.get("runtime") or "-"}, {run["slots"]} slot(s), {run["passed"]}/{run["checked"]} passed, '
               f'{run["ungraded"]} ungraded, warm-up failures {warm} {checks}'.rstrip())
+        if "cache_activity" in run:
+            row = run["cache_activity"]
+            print(f'  + evicted {row["evicted"]} prompts, dropped {row["trimmed_points"]} checkpoint references '
+                  f'({row["trimmed_bytes"] / 1048576:.1f} MiB of cache accounting)')
         if "fold" in run:
             row = run["fold"]
             print(f'  + restored {row["restored"]}/{run["slots"]}, cached {row["cached"]}/{row["common"]} shared '

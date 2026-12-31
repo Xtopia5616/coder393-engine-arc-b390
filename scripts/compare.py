@@ -89,6 +89,7 @@ def parallel_dispatch(log):
     """Read engine markers only. The resulting benchmark file contains no prompt text."""
     packed = False
     batches = tokens = mixed = 0
+    trims = removed = released = evicted = 0
     by_slot = {}
     cache = None
     with log.open("r", encoding="utf8", errors="replace") as trace:
@@ -98,6 +99,14 @@ def parallel_dispatch(log):
             elif "B390 mixed prompt prefix=" in line:
                 # Graph reuse can serve more than one batch per construction.
                 mixed += 1
+            elif "B390 cache trim points=" in line:
+                m = re.search(r"B390 cache trim points=(\d+) bytes=(\d+)", line)
+                if m:
+                    trims += 1
+                    removed += int(m[1])
+                    released += int(m[2])
+            elif "removing oldest entry" in line and "cache" in line:
+                evicted += 1
             elif "cache state:" in line:
                 m = re.search(r"cache state: (\d+) prompts, (\d+(?:\.\d+)?) MiB \(limits: (\d+(?:\.\d+)?) MiB", line)
                 if m and (cache is None or float(m[2]) > cache["peak_mib"]):
@@ -116,6 +125,10 @@ def parallel_dispatch(log):
                   deferred_by_slot=by_slot)
     if cache is not None:
         result["prompt_cache"] = cache
+    if cache is not None or trims or evicted:
+        result["cache_evictions"] = evicted
+    if trims:
+        result["cache_trim"] = dict(events=trims, points=removed, bytes=released)
     return result
 
 

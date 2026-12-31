@@ -17,6 +17,37 @@ from scripts import compare, probe_slots, report_parallel, disk_reuse, peer_isol
 
 
 class PeerTest(unittest.TestCase):
+    def test_pressure_statistics_count_cache_references_only(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root)/"server.log"
+            path.write_text("srv alloc: B390 cache trim points=3 bytes=101\n"
+                            "srv alloc: B390 cache trim points=2 bytes=302\n"
+                            "srv alloc: B390 cache trim points=unavailable\n"
+                            "srv alloc: - making room for prompt cache entry, removing oldest entry\n"
+                            "srv update: - cache size limit reached, removing oldest entry\n"
+                            "srv update: - cache token limit (128, est: 128) reached, removing oldest entry\n"
+                            "srv alloc: - removing obsolete cached prompt with length 10\n"
+                            "srv alloc: - making room on disk, removing oldest file\n")
+            d = compare.parallel_dispatch(path)
+            self.assertEqual(d["cache_trim"], {"events": 2, "points": 5, "bytes": 403})
+            self.assertEqual(report_parallel.cache_activity({"dispatch": d}),
+                             dict(trim_events=2, trimmed_points=5, trimmed_bytes=403, evicted=3))
+            for flag in ("no_cache_trim", "keep_checkpoints"):
+                with self.assertRaises(ValueError):
+                    report_parallel.cache_activity({"dispatch": d, flag: True})
+            self.assertIsNone(report_parallel.cache_activity({"dispatch": {}}))
+            with self.assertRaises(ValueError):
+                report_parallel.cache_activity({"dispatch": {"cache_evictions": -1}})
+
+    def test_pressure_control_keeps_other_cache_settings(self):
+        options = ["--out", "unused", "--slots", "4", "--cache-ram", "512"]
+        parsed = bench.parser().parse_args
+        cmd, env = bench.params(parsed(options), 8765)
+        self.assertNotIn("CODER_B390_NO_CACHE_TRIM", env)
+        changed, disabled = bench.params(parsed(options + ["--no-cache-trim"]), 8765)
+        self.assertEqual(changed, cmd)
+        self.assertEqual(disabled, dict(env, CODER_B390_NO_CACHE_TRIM="1"))
+
     def test_cancelled_draft_must_be_cold_then_cache_normally(self):
         trace = "slot release: id  0 | task 9 | stop processing: n_tokens = 1536, truncated = 0"
         cached = 0
