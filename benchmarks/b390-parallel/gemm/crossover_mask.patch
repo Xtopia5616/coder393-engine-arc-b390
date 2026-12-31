@@ -1,0 +1,152 @@
+--- a/engine/src/ggml/src/ggml-vulkan/b390/gen_v50_spv.cpp
++++ b/engine/src/ggml/src/ggml-vulkan/b390/gen_v50_spv.cpp
+@@ -393,8 +393,16 @@
+ } p;
+ shared uint s_kv[TILE * 64u];
++#ifdef B390_MASK_PLAN
++shared uint tile_hint[32];
++#endif
+ shared float16_t s_dk[TILE * 4u];
+ uint pack_nib4_lo(uint raw) {
++#ifdef B390_PACK_KEYS
++    // Each byte stays in [120,135]. Flip its sign bit for signed Q4_0.
++    return ((raw & 0x0f0f0f0fu) + 0x78787878u) ^ 0x80808080u;
++#else
+     int a=int(raw&15u)-8, b=int((raw>>8u)&15u)-8, c=int((raw>>16u)&15u)-8, d=int((raw>>24u)&15u)-8;
+     return (uint(a)&255u)|((uint(b)&255u)<<8)|((uint(c)&255u)<<16)|((uint(d)&255u)<<24);
++#endif
+ }
+ void unpack_k_i8(uint w[9], uint t, uint pr, bool valid) {
+@@ -459,4 +467,28 @@
+     uint n_tiles = (p.KV + TILE - 1u) / TILE, tiles_per = (n_tiles + p.n_splits - 1u) / p.n_splits;
+     uint t_beg = split * tiles_per, t_end = min(t_beg + tiles_per, n_tiles);
++#ifdef B390_MASK_PLAN
++    // One subgroup scans one complete tile. A visibility bit means that
++    // at least one key may be visible in this row. A high bit marks any
++    // nonzero bias. Only classify rows that are uniformly hidden or zero.
++    const bool classify = p.has_mask == 2u && p.KV >= 4096u && tiles_per <= 32u;
++    if (classify) {
++        for (uint t = t_beg + sg; t < t_end; t += NUM_SG) {
++            uint bits = 0u;
++            const uint offset = t * TILE + lane;
++            for (uint i = q_off; i < min(q_off + 8u, p.N_q); ++i) {
++                uint hidden = 0xffffu, nonzero = 0u;
++                [[unroll]] for (uint j = 0u; j < TILE; j += 16u) {
++                    uint val = offset + j < p.KV ? uint(mbuf.m[i * p.m_nb1 + offset + j]) : 0xfc00u;
++                    hidden &= val == 0xfc00u ? 0xffffu : 0u;
++                    nonzero |= val;
++                }
++                uint flags = (hidden == 0u ? 1u : 0u) | (nonzero != 0u ? 256u : 0u);
++                bits |= flags << (i - q_off);
++            }
++            bits = subgroupOr(bits);
++            if (lane == 0u) tile_hint[t - t_beg] = bits;
++        }
++    }
++#endif
+     float scale_log2 = p.scale * LOG2E;
+     uint k_nb1_u32 = p.k_nb1_u16 >> 1u, k_nb2_u32 = p.k_nb2_u16 >> 1u;
+@@ -550,4 +582,8 @@
+     }
+     for (uint tile = t_full_end; tile < t_end; ++tile) {
++#ifdef B390_MASK_PLAN
++        uint hint = classify ? tile_hint[tile - t_beg] : 0xffffu;
++        if ((hint & 255u) == 0u) continue;
++#endif
+         uint kv0 = tile * TILE;
+         bool v_valid = (kv0 + kv_pi_c < p.KV);
+@@ -575,5 +611,11 @@
+             [[unroll]] for (uint r = 0u; r < 8u; ++r) {
+                 uint tok = q_off + r; float mv = -1e30;
++#if defined(B390_MASK_PLAN) && B390_MASK_PLAN == 2
++                const uint flags = (hint >> r) & 0x101u;
++                if (flags == 1u) mv = 0.0;
++                else if (flags == 0x101u && tok < p.N_q && kp < p.KV) mv = (p.has_mask != 0u) ? (unpackHalf2x16(uint(mbuf.m[tok * p.m_nb1 + kp])).x * LOG2E) : 0.0;
++#else
+                 if (tok < p.N_q && kp < p.KV) mv = (p.has_mask != 0u) ? (unpackHalf2x16(uint(mbuf.m[tok * p.m_nb1 + kp])).x * LOG2E) : 0.0;
++#endif
+                 sv[nt * 8u + r] = (mv > -1e4) ? (acc[r] + mv) : -1e30;
+             }
+@@ -918,4 +960,5 @@
+     emit1("spv_v50_fa_pf_p2_w256_db_fwht64_pk", V50_FA_PF_P2_W256_DB_FWHT64_PK);
+     emit1("spv_v50_fa_dec_i8qk_t128",           V50_FA_DEC_I8QK_T128);
++    emit1("spv_b390_fa_dec_i8qk_t128",          V50_FA_DEC_I8QK_T128, {{"B390_PACK_KEYS","1"},{"B390_MASK_PLAN","2"}});
+     emit1("spv_v50_rms_add_rms_pk_fq",          V50_RMS_PK, {{"WG","256u"},{"X_F16","0"}});
+     emit1("spv_v50_rms_add_rms_f16x_w128_pk",   V50_RMS_PK, {{"WG","128u"},{"X_F16","1"}});
+--- a/engine/src/ggml/src/ggml-vulkan/b390/v33_runtime.h
++++ b/engine/src/ggml/src/ggml-vulkan/b390/v33_runtime.h
+@@ -11,5 +11,45 @@
+ #include <cstring>
+ 
++#ifndef NOMINMAX
++#define NOMINMAX
++#endif
++#ifndef WIN32_LEAN_AND_MEAN
++#define WIN32_LEAN_AND_MEAN
++#endif
++#include <windows.h>
++
+ namespace iq_v33 {
++// Temporary timing probe. Read a request number and one selection bit from
++// a 4-byte, read-only mapping that lives only for this benchmark process.
++// Only the Python driver writes it, between completed /completion calls.
++struct crossover_tag {
++    const volatile DWORD * word = nullptr;
++    crossover_tag() {
++        const char * name = std::getenv("CODER_B390_TEST_PAIR");
++        if (!name || !*name) return;
++        HANDLE h = OpenFileMappingA(FILE_MAP_READ, FALSE, name);
++        if (!h) return;
++        word = static_cast<const volatile DWORD *>(MapViewOfFile(h, FILE_MAP_READ, 0, 0, sizeof(DWORD)));
++        CloseHandle(h);
++    }
++    ~crossover_tag() {
++        if (word) UnmapViewOfFile(const_cast<const DWORD *>(word));
++    }
++};
++
++static bool paired_variant(uint32_t n, bool down) {
++    static const crossover_tag control;
++    if (!control.word) return false;
++    const uint32_t word = *control.word;
++    static std::atomic<uint32_t> seen[2] = {};
++    // One trace per family per request. Only paired measurements that
++    // hit the requested dispatch width are eligible for comparison.
++    if (seen[down].exchange(word, std::memory_order_relaxed) != word) {
++        GGML_LOG_INFO("B390 pair %s step=%u n=%u selected=%u\n",
++                      down ? "other" : "mask", word >> 1, n, word & 1u);
++    }
++    return (word & 1u) != 0;
++}
++
+ struct push_t { uint32_t M, N, K, bscale_off; };
+ 
+--- a/engine/src/ggml/src/ggml-vulkan/b390/v51_runtime.h
++++ b/engine/src/ggml/src/ggml-vulkan/b390/v51_runtime.h
+@@ -139,4 +139,5 @@
+     // V5.0
+     vk_pipeline v50_fa_pf_p1_w256_db, v50_fa_pf_p2_w256_db_fwht64_pk, v50_fa_dec_i8qk_t128;
++    vk_pipeline b390_fa_dec_i8qk_t128;
+     vk_pipeline v50_rms_add_rms_pk_fq, v50_rms_add_rms_f16x_w128_pk;
+     vk_pipeline v50_q3k_pk_r4c1_pf2_f16x, v50_q4k_pk_r4c1_pf2_f16x, v50_q5k_pk_r4c1_pf2_f16x;
+@@ -410,4 +411,10 @@
+     if (f_v50_fa_dec() > 0) {
+         up->v50_fa_dec_i8qk_t128           = mk_pc(dev, "v50_fa_dec_i8qk_t128",           spv_v50_fa_dec_i8qk_t128,           sizeof(spv_v50_fa_dec_i8qk_t128),           6, sizeof(fa_pc_t));
++        const int slots = env_i("CODER_B390_PARALLEL", 0);
++        if ((slots == 2 || slots == 4) && env_i("CODER_B390_PREFILL_ROWS") == 1 &&
++            !getenv("CODER_B390_NO_BATCH_ATTN")) {
++            up->b390_fa_dec_i8qk_t128 = mk_pc(dev, "b390_fa_dec_i8qk_t128", spv_b390_fa_dec_i8qk_t128,
++                                               sizeof(spv_b390_fa_dec_i8qk_t128), 6, sizeof(fa_pc_t));
++        }
+     }
+     if (f_v50_rms_opt() > 0) {
+@@ -1082,4 +1089,9 @@
+                      : use_v46 ? ((v46_fd >= 2) ? ps.v46_fa_dec_f32_t128 : ps.v46_fa_dec_f16c_t128)
+                      : use_v44d ? ps.v44d_fa_dec_fp16_t128 : ps.fa_dec_split_q4;
++    // Avoid the extra classification work where the per-split plan cannot be used.
++    if (disjoint && !kv8 && use_v50_fa && KV >= 4096u && KV <= 32u * 128u * n_splits &&
++        ps.b390_fa_dec_i8qk_t128 && iq_v33::paired_variant(KV, false)) {
++        pfad = ps.b390_fa_dec_i8qk_t128;
++    }
+     ggml_pipeline_request_descriptor_sets(ctx, pfad, 1);
+     ggml_vk_dispatch_pipeline(ctx, subctx, pfad, { d_Q, d_K, d_V, d_M, d_OP, d_ML }, pc, use_v47_fa ? std::array<uint32_t, 3>{ H_kv, n_splits, gz } : std::array<uint32_t, 3>{ n_splits, H_kv, gz });

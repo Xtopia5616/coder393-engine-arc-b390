@@ -1,0 +1,107 @@
+--- a/engine/src/ggml/src/ggml-vulkan/b390/gen_v33_spv.cpp
++++ b/engine/src/ggml/src/ggml-vulkan/b390/gen_v33_spv.cpp
+@@ -269,4 +269,7 @@
+     emit(out, "spv_q4k_cmf_64x16",   comp(hdr_kq + q4k_cmf,  "q4k_cmf_64x16",   {{"BM","64"},{"BN","16"},{"WG_SIZE","128"},{"WM","8"},{"WN","16"}}));
+     emit(out, "spv_q4k_cmf_64x32",   comp(hdr_kq + q4k_cmf,  "q4k_cmf_64x32",   {{"BM","64"},{"BN","32"},{"WG_SIZE","128"},{"WM","16"},{"WN","16"}}));
++    emit(out, "spv_b390_q4k_cmf_64x32", comp(hdr_kq + q4k_cmf, "b390_q4k_cmf_64x32", {
++        {"BM","64"},{"BN","32"},{"WG_SIZE","256"},{"WM","8"},{"WN","16"},{"B390_SUBBLOCKS","1"}
++    }));
+     emit(out, "spv_q4k_cmf_128x64",  comp(hdr_kq + q4k_cmf,  "q4k_cmf_128x64",  {{"BM","128"},{"BN","64"},{"WG_SIZE","256"},{"WM","32"},{"WN","16"}}));
+ 
+--- a/engine/src/ggml/src/ggml-vulkan/b390/glsl/kq_q4k_cm_f16.glsl
++++ b/engine/src/ggml/src/ggml-vulkan/b390/glsl/kq_q4k_cm_f16.glsl
+@@ -42,7 +42,13 @@
+         sums[i] = coopmat<ACC_T, gl_ScopeSubgroup, TM, TN, gl_MatrixUseAccumulator>(ACC_T(0.0));
+ 
++#ifdef B390_SUBBLOCKS
++    for (uint ib_k = 0u; ib_k < nb_k; ++ib_k) {
++        [[unroll]] for (uint g = 0u; g < 4u; ++g) {
++        uint ch = 4u * ib_k + g;
++#else
+     for (uint ch = 0u; ch < TOTAL_CHUNKS; ++ch) {
+         uint ib_k = ch >> 2;
+         uint g = ch & 3u;
++#endif
+ 
+         [[unroll]] for (uint ai = 0u; ai < A_ITERS; ++ai) {
+@@ -96,4 +102,7 @@
+         }
+         barrier();
++#ifdef B390_SUBBLOCKS
++        }
++#endif
+     }
+ 
+--- a/engine/src/ggml/src/ggml-vulkan/b390/v33_runtime.h
++++ b/engine/src/ggml/src/ggml-vulkan/b390/v33_runtime.h
+@@ -11,5 +11,45 @@
+ #include <cstring>
+ 
++#ifndef NOMINMAX
++#define NOMINMAX
++#endif
++#ifndef WIN32_LEAN_AND_MEAN
++#define WIN32_LEAN_AND_MEAN
++#endif
++#include <windows.h>
++
+ namespace iq_v33 {
++// Temporary timing probe. Read a request number and one selection bit from
++// a 4-byte, read-only mapping that lives only for this benchmark process.
++// Only the Python driver writes it, between completed /completion calls.
++struct crossover_tag {
++    const volatile DWORD * word = nullptr;
++    crossover_tag() {
++        const char * name = std::getenv("CODER_B390_TEST_PAIR");
++        if (!name || !*name) return;
++        HANDLE h = OpenFileMappingA(FILE_MAP_READ, FALSE, name);
++        if (!h) return;
++        word = static_cast<const volatile DWORD *>(MapViewOfFile(h, FILE_MAP_READ, 0, 0, sizeof(DWORD)));
++        CloseHandle(h);
++    }
++    ~crossover_tag() {
++        if (word) UnmapViewOfFile(const_cast<const DWORD *>(word));
++    }
++};
++
++static bool paired_variant(uint32_t n, bool down) {
++    static const crossover_tag control;
++    if (!control.word) return false;
++    const uint32_t word = *control.word;
++    static std::atomic<uint32_t> seen[2] = {};
++    // One trace per family per request. Only paired measurements that
++    // hit the requested dispatch width are eligible for comparison.
++    if (seen[down].exchange(word, std::memory_order_relaxed) != word) {
++        GGML_LOG_INFO("B390 pair %s step=%u n=%u selected=%u\n",
++                      down ? "other" : "q4k", word >> 1, n, word & 1u);
++    }
++    return (word & 1u) != 0;
++}
++
+ struct push_t { uint32_t M, N, K, bscale_off; };
+ 
+@@ -38,4 +78,5 @@
+     vk_pipeline q3k_cmf_16, q3k_cmf_32, q3k_cmf_64;
+     vk_pipeline q4k_cmf_16, q4k_cmf_32, q4k_cmf_64;
++    vk_pipeline q4k_batch_32;
+     vk_pipeline q5k_cmi8_16, q5k_cmi8_32, q5k_cmi8_64;
+     vk_pipeline q6k_v2[8];  // 1..7
+@@ -146,4 +187,7 @@
+     up->q4k_cmf_16   = mk(dev, "v33_q4k_cmf_16",   spv_q4k_cmf_64x16,   sizeof(spv_q4k_cmf_64x16),   4);
+     up->q4k_cmf_32   = mk(dev, "v33_q4k_cmf_32",   spv_q4k_cmf_64x32,   sizeof(spv_q4k_cmf_64x32),   4);
++    if (up->batch_gemm) {
++        up->q4k_batch_32 = mk(dev, "b390_q4k_cmf_64x32", spv_b390_q4k_cmf_64x32, sizeof(spv_b390_q4k_cmf_64x32), 4);
++    }
+     up->q4k_cmf_64   = mk(dev, "v33_q4k_cmf_64",   spv_q4k_cmf_128x64,  sizeof(spv_q4k_cmf_128x64),  4);
+     up->q5k_cmi8_16  = mk(dev, "v33_q5k_cmi8_16",  spv_q5k_cmi8_64x16,  sizeof(spv_q5k_cmi8_64x16),  4);
+@@ -432,5 +476,9 @@
+         if (q4k_vec7) { p = ps.q4k_dp4av_7; gx = M / 4u; }
+         else if (N <= 16) { p = ps.q4k_cmf_16; gx = M / 64u; }
+-        else if (N <= 32) { p = ps.q4k_cmf_32; gx = M / 64u; }
++        else if (N <= 32 && ps.q4k_batch_32 &&
++                 ((M == 4096 && K == 6656) || (M == 6656 && (K == 19968 || K == 4096))) && paired_variant(N, false)) {
++            p = ps.q4k_batch_32;
++            gx = M / 64u;
++        } else if (N <= 32) { p = ps.q4k_cmf_32; gx = M / 64u; }
+         else { p = ps.q4k_cmf_64; gx = M / 128u; }
+     } else { // Q5_K

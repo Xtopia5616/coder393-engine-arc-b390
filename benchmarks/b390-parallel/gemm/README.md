@@ -1,6 +1,6 @@
 # B390 并发批次的矩阵计算
 
-[并发用法](../../../docs/concurrency.md) · [同进程交替实测](crossover.md) · [Q4_K 与分段注意力](device.md) · [测量脚本](../../../scripts/batch_probe.py) · [离线复算](../../../tests/test_batch_data.py) · [GPU 逐位检查](../../../tests/native/batch_gemm.cpp)
+[并发用法](../../../docs/concurrency.md) · [同进程交替实测](crossover.md) · [Q4_K 与分段注意力](device.md) · [交替生成测试](other.md) · [逐词元对照](diagnosis.md) · [测量脚本](../../../scripts/batch_probe.py) · [离线复算](../../../tests/test_batch_data.py) · [GPU 逐位检查](../../../tests/native/batch_gemm.cpp)
 
 ## 两种计算
 
