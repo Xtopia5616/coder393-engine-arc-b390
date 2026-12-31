@@ -6,7 +6,7 @@ from pathlib import Path
 from statistics import median
 import unittest
 
-from scripts import report_parallel
+from scripts import disk_reuse, report_parallel, warm_peers
 from scripts.concurrency import CASES, GROUPS
 from scripts.peer_isolation import compare_peers
 
@@ -16,6 +16,45 @@ ORDER = ["short", "code", "edit", "chat", "generate", "four", "mixed", "isolate4
 
 
 class BenchmarkDataTests(unittest.TestCase):
+    def test_rc4_disk_restarts_reproduce_both_inputs(self):
+        for slots in (2, 4):
+            sample = json.loads((DATA/"rc4"/f"disk-{slots}.json").read_bytes())
+            baseline = json.loads((DATA/"rc4"/f"slots-{slots}.json").read_bytes())
+            self.assertTrue(sample["complete"])
+            for key in ("runtime", "files", "slots", "target"):
+                self.assertEqual(sample[key], baseline[key])
+            cold, warm = sample["processes"]
+            for proc in (cold, warm):
+                self.assertEqual(proc["ctx"] * slots, 131072)
+                self.assertGreater(proc["cache_bytes"], 0)
+                self.assertGreaterEqual(proc["min_free_mib"], 256)
+                self.assertTrue(all(r["ok"] is True for r in proc["batch"]["rows"]))
+            self.assertEqual(cold["loads"], 0)
+            disk_reuse.validate(cold["batch"], warm["batch"], warm["loads"])
+            pairs = [(r["cached"], r["prompt"]) for r in warm["batch"]["rows"]]
+            self.assertEqual(pairs, [(9503, 4), (9503, 4)])
+
+    def test_rc4_peers_on_restored_histories(self):
+        for slots, scored in ((2, 48), (4, 128)):
+            sample = json.loads((DATA/"rc4"/f"warm-{slots}.json").read_bytes())
+            baseline = json.loads((DATA/"rc4"/f"slots-{slots}.json").read_bytes())
+            self.assertTrue(sample["complete"] and sample["keep_idle"])
+            self.assertEqual(sample["length"], 3072)
+            for key in ("runtime", "files", "slots", "target"):
+                self.assertEqual(sample[key], baseline[key])
+            processes = sample["processes"]
+            for proc in processes:
+                self.assertEqual(proc["ctx"] * slots, 131072)
+                self.assertGreaterEqual(proc["min_free_mib"], 256)
+            result = warm_peers.compare(processes, slots)
+            self.assertEqual(json.loads(json.dumps(result, allow_nan=False)), sample["comparison"])
+            self.assertTrue(result["ok"])
+            self.assertEqual(result["scored"], scored)
+            self.assertEqual(len(result["groups"]), 8 * slots)
+            for group in result["groups"]:
+                self.assertTrue(group["same_ranking"])
+                self.assertEqual(group["spread"], 0)
+
     def test_rc4_mixed_generation_keeps_open_responses_out_of_correctness_counts(self):
         expected = {2:[(10.782,9.249),(10.340,6.883)],4:[(13.020,11.002),(13.137,9.103)]}
         for slots, medians in expected.items():

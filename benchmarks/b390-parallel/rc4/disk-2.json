@@ -1,0 +1,136 @@
+{
+  "version": "1.1.0-rc.4",
+  "slots": 2,
+  "target": "spellbreak",
+  "processes": [
+    {
+      "profile": "b390",
+      "min_free_mib": 2616,
+      "ready_s": 20.29,
+      "ctx": 65536,
+      "batch": {
+        "group": "long",
+        "repeat": 0,
+        "wall_s": 17.14885,
+        "sum_tps": 0.35,
+        "median_first_ms": 16113.31,
+        "last_first_ms": 16113.36,
+        "failed": [],
+        "rows": [
+          {
+            "name": "key0",
+            "group": "prefill",
+            "request": "b430ce1583e11b114b222b0dfd9fbd9c555ade901475bb7d8e0ecdd0a88b167d",
+            "output": "26daf00f80ffffc8536d5ba00c615b6538ffa8e1027afb61e19b8abfa80b443a",
+            "ok": true,
+            "stop": "word",
+            "n": 3,
+            "limit": 18,
+            "stop_marker": "newline",
+            "cached": 0,
+            "prompt": 9507,
+            "pp_ms": 16085.311,
+            "decode_ms": 337.882,
+            "first_ms": 16113.24,
+            "wall_ms": 16450.02,
+            "accepted": 1,
+            "proposed": 6,
+            "offset_ms": 0.01,
+            "end_ms": 16450.35
+          },
+          {
+            "name": "key1",
+            "group": "follow",
+            "request": "f7ce439050ae720cd722c5caf25a3f2c26a4356cf9a41cc0a5d3670daebf4b3d",
+            "output": "3bad3d505ffc4584ca38e045e126e70e4d0a47069e813cad274f42f125e4b3bd",
+            "ok": true,
+            "stop": "eos",
+            "n": 3,
+            "limit": 18,
+            "stop_marker": null,
+            "cached": 9500,
+            "prompt": 7,
+            "pp_ms": 861.608,
+            "decode_ms": 1036.267,
+            "first_ms": 16112.96,
+            "wall_ms": 17148.26,
+            "accepted": 1,
+            "proposed": 12,
+            "offset_ms": 0.4,
+            "end_ms": 17148.85
+          }
+        ]
+      },
+      "loads": 0,
+      "cache_bytes": 315686176
+    },
+    {
+      "profile": "b390",
+      "min_free_mib": 3149,
+      "ready_s": 19.61,
+      "ctx": 65536,
+      "batch": {
+        "group": "long",
+        "repeat": 1,
+        "wall_s": 2.43463,
+        "sum_tps": 2.46,
+        "median_first_ms": 1265.35,
+        "last_first_ms": 1265.36,
+        "failed": [],
+        "rows": [
+          {
+            "name": "key0",
+            "group": "prefill",
+            "request": "b430ce1583e11b114b222b0dfd9fbd9c555ade901475bb7d8e0ecdd0a88b167d",
+            "output": "26daf00f80ffffc8536d5ba00c615b6538ffa8e1027afb61e19b8abfa80b443a",
+            "ok": true,
+            "stop": "eos",
+            "n": 3,
+            "limit": 18,
+            "stop_marker": null,
+            "cached": 9503,
+            "prompt": 4,
+            "pp_ms": 696.29,
+            "decode_ms": 423.31,
+            "first_ms": 1265.05,
+            "wall_ms": 1689.2,
+            "accepted": 2,
+            "proposed": 6,
+            "offset_ms": 0.31,
+            "end_ms": 1689.73
+          },
+          {
+            "name": "key1",
+            "group": "follow",
+            "request": "f7ce439050ae720cd722c5caf25a3f2c26a4356cf9a41cc0a5d3670daebf4b3d",
+            "output": "3bad3d505ffc4584ca38e045e126e70e4d0a47069e813cad274f42f125e4b3bd",
+            "ok": true,
+            "stop": "eos",
+            "n": 3,
+            "limit": 18,
+            "stop_marker": null,
+            "cached": 9503,
+            "prompt": 4,
+            "pp_ms": 671.236,
+            "decode_ms": 1168.309,
+            "first_ms": 1265.32,
+            "wall_ms": 2434.35,
+            "accepted": 1,
+            "proposed": 12,
+            "offset_ms": 0.02,
+            "end_ms": 2434.63
+          }
+        ]
+      },
+      "loads": 2,
+      "cache_bytes": 315686176
+    }
+  ],
+  "complete": true,
+  "files": {
+    "llama-server.exe": "4bf9c59f8dc4acdeb66bab3ddd4cc25ef19c30f10d129c86ea0ca23dd8d35b4c",
+    "llama-server-impl.dll": "34b3959ab1087583cc298a1b32eb4e76696f4d1f9d4b3702a05a841215937d36",
+    "ggml-vulkan.dll": "7d29da0562253e7e5f4ca9002bb6c7e6e8432b365992ecdffbbcca46f4ec4379"
+  },
+  "runtime": "1.1.0-rc.4"
+}
