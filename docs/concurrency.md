@@ -165,3 +165,22 @@ python -B scripts/concurrency.py --slots 2 --runs 3 --warmup 1 --gpu-memory --gr
 结果在 `run.json` 的 `gpu_process` 中。`samples` 是采样次数，`interval_s` 是请求的采样间隔（秒）。`first` 和 `peak` 记录首次值以及各列各自的采样最大值。`shared_bytes` 是共享 GPU 内存，`dedicated_bytes` 是专用 GPU 内存，`committed_bytes` 是系统为该进程报告的提交量，单位均为字节。只汇总本次推理进程的计数器实例，不写入进程号、设备标识或其他应用的读数。
 
 采样为每秒一次，短峰值可能遗漏。集成显卡主要使用共享系统内存，不应将这三列相加或与系统占用重复相加。检查整机余量用 `min_free_mib`，该值来自独立的物理内存监视器。采样程序本身也会占用一些系统资源，成对比较请对两边启用相同的测量方式。
+
+### 已有多个长对话时再生成
+
+[scripts/resident.py](../scripts/resident.py) 将每个槽位固定到不同的合成历史，关闭空闲槽转存。默认 4 槽，总窗口 128K，第一个槽位 8192 词元，其余各比前一个多 11 个词元。它分开测量以下两项。
+
+1. 每槽按相同顺序分别追加 1、7、8、9、16 个固定词元，只生成一个词元。校验其余历史均命中，记录采样前六个候选的编号和对数概率。这里不把生成结果接入下一次输入。
+2. 使用同一组固定输入，逐个槽生成，再同时生成。每条请求忽略自然结束标记，限定 64 个输出词元。首轮预热不计入统计，仅比较耗时和输出编号序列的摘要。四槽同时生成的时间是整个四请求批次的墙钟时间。
+
+```powershell
+python -B scripts/resident.py --slots 4 --rounds 3 --layout normal --out bench-runs/resident-a
+python -B scripts/resident.py --slots 4 --rounds 3 --layout rows --out bench-runs/resident-b
+python -B scripts/resident.py --compare bench-runs/resident-a/run.json bench-runs/resident-b/run.json
+```
+
+`normal` 使用默认统一缓存，`rows` 允许上游按行索引，`split` 使用分开缓存并禁用共享前缀。布局只作用于本次测量。可选 `--length 4096|8192|9216`、`--slots 2|4` 和 `--gpu-memory`。
+
+离线比较以第一份报告为参照，核对初始输入、追加和生成输入的摘要、使用顺序、词元数及缓存驻留情况。`same_initial` 比较冷启动历史的六个候选和分数，`same_top6` 比较固定追加后的六个候选和分数，`same_token` 只比较追加后的第一名，`same_output` 比较定长生成的整个序列。结果说明复现程度，不能判断回答是否正确。
+
+允许跨版本比较。做同版本实验前请核对各份报告的 `files`。新版脚本记录完整 Windows 运行库九个文件的 SHA-256。早先采集的报告只有服务程序、服务实现和 Vulkan 后端三项，无法单凭这三项判断核心库和草稿策略是否相同。
