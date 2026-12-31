@@ -45,13 +45,36 @@ def summarize_fold(data, slots, signatures):
                 changed_max=max(r["cached"] for r in batches[11]["rows"]))
 
 
+TAIL = {"resume_ms", "tail_max_ms", "tail_stalls"}
+
+
+def validate_tail(r):
+    require(TAIL <= r.keys(), "Partial post-arrival metrics")
+    if not r["overlap"]:
+        require(all(r[k] is None for k in TAIL), "Post-arrival metrics without overlap")
+        return
+
+    def valid(v):
+        return type(v) in (int, float) and math.isfinite(v) and 0 <= v <= r["max_gap_ms"]
+
+    gap, stalls = r["tail_max_ms"], r["tail_stalls"]
+    require(valid(r["resume_ms"]), "Invalid resume delay")
+    require(type(stalls) is int and 0 <= stalls < r["after"], "Invalid post-arrival stall count")
+    if r["after"] == 1:
+        require(gap is None, "Unexpected gap after the final chunk")
+    else:
+        require(valid(gap) and (gap >= 250) == (stalls > 0), "Invalid post-arrival interval")
+
+
 def summarize_staggered(data, slots):
     """Count overlapping streams and summarize the worst gap per burst."""
     groups = {}
+    tail = any(TAIL.intersection(r) for b in data["batches"] for r in b["rows"])
     for b in data["batches"]:
         rows = b["rows"]
         require(slots in (2,4) and [r["slot"] for r in rows]==list(range(slots)), "Staggered slot order")
         require(b["follower"] == rows[-1]["name"], "Wrong follower")
+        require(TAIL.isdisjoint(rows[-1]), "Unexpected metrics on follower")
         require(all(r["cached"]==0 and r["n"]>0 for r in rows), "Non-cold staggered request")
         require(max(r["end_ms"] for r in rows)==b["wall_ms"]>0, "Wrong staggered duration")
         require(all(r["ok"] is True or r["ok"] is False or r["ok"] is None for r in rows), "Bad staggered grade")
@@ -61,6 +84,8 @@ def summarize_staggered(data, slots):
                 require(r["chunks"]>=2 and 0<r["after"]<=r["chunks"] and
                         r["max_gap_ms"] is not None and 0<=r["max_gap_ms"]<=b["wall_ms"],
                         "Missing inter-chunk gap")
+            if tail:
+                validate_tail(r)
         good = overlaps and all(r["first_ms"] is not None and r["ok"] is not False for r in rows)
         require(good is b["ok"], "Staggered verdict differs")
         groups.setdefault(b["follower"],[]).append(b)
@@ -81,6 +106,18 @@ def summarize_staggered(data, slots):
                 if len(overlaps)==len(batches) else None,
             follower_first_ms=median(first) if None not in first else None,
             wall_ms=median(b["wall_ms"] for b in batches))
+        if tail:
+            leaders = [r for b in batches for r in b["rows"][:-1]]
+            gaps = sum(r["tail_max_ms"] is not None for r in leaders)
+            complete = len(overlaps) == len(batches)
+
+            def worst(key):
+                return median(max(r[key] for r in b["rows"][:-1]) for b in batches)
+
+            output[name].update(leaders=len(leaders), tails_with_gaps=gaps,
+                resume_ms=worst("resume_ms") if complete else None,
+                tail_max_ms=worst("tail_max_ms") if gaps == len(leaders) else None,
+                tail_stalls=sum(r["tail_stalls"] for r in leaders) if complete else None)
     return output
 
 
@@ -227,6 +264,10 @@ def render(report):
                   f'{row["correct"]}/{row["checked"]} requests correct, {row["ungraded"]} ungraded, '
                   f'{row["overlapping"]} overlapped, median worst gap {ms("max_gap_ms")} ms, '
                   f'follower first {ms("follower_first_ms")} ms, finish {ms("wall_ms")} ms')
+            if "resume_ms" in row:
+                print(f'    median worst resume {ms("resume_ms")} ms, later gap {ms("tail_max_ms")} ms '
+                      f'({row["tails_with_gaps"]}/{row["leaders"]} streams with intervals), '
+                      f'later gaps >=250 ms: {ms("tail_stalls")}')
 
 
 def main():

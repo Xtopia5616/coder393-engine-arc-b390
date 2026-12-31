@@ -1,4 +1,5 @@
 """Measure inter-chunk stalls when a new request arrives during generation."""
+from bisect import bisect_left
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier, Event
 from urllib.request import ProxyHandler, build_opener
@@ -12,6 +13,23 @@ def gap_stats(times, at):
     overlap = bool(times and times[0] <= at < times[-1])
     return dict(chunks=len(times), after=sum(t>=at for t in times), overlap=overlap,
                 max_gap_ms=max(intervals,default=None))
+
+
+def post_arrival(times, at):
+    """Separate the wait for the next visible chunk from stalls after that chunk."""
+    if not times or not times[0] <= at < times[-1]:
+        return dict(resume_ms=None, tail_max_ms=None, tail_stalls=None)
+    first = bisect_left(times, at)
+    wait = round(1000 * (times[first] - at), 3)
+    longest = None
+    stalls = 0
+    for i in range(first + 1, len(times)):
+        gap = round(1000 * (times[i] - times[i-1]), 3)
+        if longest is None or gap > longest:
+            longest = gap
+        if gap >= 250:
+            stalls += 1
+    return dict(resume_ms=wait, tail_max_ms=longest, tail_stalls=stalls)
 
 
 def one(base, names, cases, repeat):
@@ -49,6 +67,7 @@ def one(base, names, cases, repeat):
     rows = [row for _,row in jobs]
     for i,row in enumerate(rows[:-1]):
         row.update(gap_stats(stamps[i],arrival))
+        row.update(post_arrival(stamps[i],arrival))
     check([r["slot"] for r in rows] == list(range(n)), "Wrong slot order")
     ok = all(r["ok"] is not False and r["first_ms"] is not None for r in rows)
     ok = ok and all(r["overlap"] for r in rows[:-1])

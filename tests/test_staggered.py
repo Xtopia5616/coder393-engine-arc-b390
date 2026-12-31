@@ -9,6 +9,60 @@ from scripts.report_parallel import summarize_staggered
 
 
 class StaggeredTests(unittest.TestCase):
+    def test_resume_excludes_time_before_arrival_and_stalls_exclude_resume(self):
+        samples = [2.0, 3.1, 6.0, 6.0, 6.2499996, 6.65]
+        self.assertEqual(staggered.gap_stats(samples, 4.5)["max_gap_ms"], 2900)
+        self.assertEqual(staggered.post_arrival(samples, 4.5),
+                         dict(resume_ms=1500, tail_max_ms=400, tail_stalls=2))
+        self.assertEqual(staggered.post_arrival(samples, 6.0),
+                         dict(resume_ms=0, tail_max_ms=400, tail_stalls=2))
+        self.assertEqual(staggered.post_arrival([0,1,2],1.125),
+                         dict(resume_ms=875,tail_max_ms=None,tail_stalls=0))
+        for times, at in (([],0),([0],0),([2,4],1),([2,4],4)):
+            self.assertTrue(all(v is None for v in staggered.post_arrival(times, at).values()))
+
+    def test_four_slot_resume_summary_preserves_missing_data_and_rejects_mixed_formats(self):
+        batches = []
+        for repeat, delay in enumerate([0,300,170]):
+            for name in ("audio_upload","prefix0"):
+                rows = [dict(slot=i,name=str(i),request=str(i),cached=0,n=11,chunks=6,after=4,
+                             first_ms=54,end_ms=950,overlap=True,ok=True,max_gap_ms=500,
+                             resume_ms=delay+i,tail_max_ms=200+i*30,tail_stalls=int(i==2)) for i in range(3)]
+                rows.append(dict(slot=3,name=name,request=name,cached=0,n=5,first_ms=100,end_ms=450,ok=True))
+                batches.append(dict(follower=name,rows=rows,repeat=repeat,ok=True,wall_ms=950))
+        data = dict(ok=True,batches=batches)
+        row = summarize_staggered(data,4)["prefix0"]
+        self.assertEqual((row["resume_ms"],row["tail_max_ms"],row["tail_stalls"]), (172,260,3))
+        self.assertEqual((row["leaders"],row["tails_with_gaps"]),(9,9))
+        lead = rows[0]
+        before = dict(lead)
+        for change in (dict(tail_stalls=True),dict(tail_stalls=2),dict(tail_max_ms=600),
+                       dict(tail_max_ms=250),dict(resume_ms=float("nan")),dict(resume_ms=600),
+                       dict(resume_ms=-1),dict(after=1),dict(tail_max_ms=None)):
+            lead.update(change)
+            with self.assertRaises(ValueError):
+                summarize_staggered(data,4)
+            lead.update(before)
+        lead.pop("tail_stalls")
+        with self.assertRaisesRegex(ValueError,"Partial"):
+            summarize_staggered(data,4)
+        lead.update(before)
+        rows[-1]["resume_ms"]=0
+        with self.assertRaisesRegex(ValueError,"follower"):
+            summarize_staggered(data,4)
+        del rows[-1]["resume_ms"]
+        lead.update(after=1,tail_max_ms=None)
+        row = summarize_staggered(data,4)["prefix0"]
+        self.assertIsNone(row["tail_max_ms"])
+        self.assertEqual((row["resume_ms"],row["tail_stalls"],row["tails_with_gaps"]),(172,3,8))
+        lead.update(overlap=False,after=0)
+        data["ok"]=batches[-1]["ok"]=False
+        with self.assertRaisesRegex(ValueError,"without overlap"):
+            summarize_staggered(data,4)
+        lead.update(resume_ms=None,tail_stalls=None)
+        row = summarize_staggered(data,4)["prefix0"]
+        self.assertTrue(all(row[k] is None for k in ("resume_ms","tail_max_ms","tail_stalls")))
+
     def test_intervals_count_the_gap_straddling_arrival_and_ignore_older_waits(self):
         r=staggered.gap_stats([0,1,1.01,1.52,1.54],1.5)
         self.assertEqual(r,dict(chunks=5,after=2,overlap=True,max_gap_ms=510))
