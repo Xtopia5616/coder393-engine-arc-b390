@@ -26,15 +26,23 @@ CASES = {case[0]: case for case in tasks()}
 # Four unrelated workspaces. Keep the same editing instructions, generation
 # budgets and strict scorers as the short tasks. Each client carries its own
 # replayable test history. Compare cold and warm requests separately.
-for i, (project, name) in enumerate(zip(("billing", "files", "market", "podcast"),
-                                       ("invoice", "lock", "market", "audio_upload"))):
-    _, _, prompt, expected, limit, stops = CASES[name]
+PROJECTS = {"invoice":"billing", "lock":"files", "market":"market", "audio_upload":"podcast"}
+
+
+def logged_task(name, lines):
+    project = PROJECTS[name]
+    i = list(PROJECTS).index(name)
+    prompt = CASES[name][2]
     history = "".join(
         f"{project}/tests/part_{(j * 17 + i) % 97:02d}/case_{j:03d}  PASS  {(j*23+i)%131:03d} ms\n"
-        for j in range(256))
-    full = f"{project} · Earlier test log:\n{history}\nCurrent task:\n{prompt}"
+        for j in range(lines))
+    return f"{project} · Earlier test log:\n{history}\nCurrent task:\n{prompt}"
+
+
+for name in PROJECTS:
+    _, _, prompt, expected, limit, stops = CASES[name]
     key = "work-" + name
-    CASES[key] = (key, "history", full, expected, limit, stops)
+    CASES[key] = (key, "history", logged_task(name, 256), expected, limit, stops)
 COMMON = "请读完这份清单。验收码在末尾，只需要输出五位数字。" + "".join(
     f"\n第{n:03d}批零件按标准入库，仓位已核对。" for n in range(210))
 for i, code in enumerate(("63817", "17429", "40952", "89613")):
@@ -54,6 +62,8 @@ GROUPS = {
     "work4": ("work-invoice", "work-lock", "work-market", "work-audio_upload"),
     "chat-work2": ("chat-work-invoice", "chat-work-lock"),
     "chat-work4": ("chat-work-invoice", "chat-work-lock", "chat-work-market", "chat-work-audio_upload"),
+    "chat-cold2": ("chat-cold-invoice", "chat-cold-lock"),
+    "chat-cold4": tuple("chat-cold-" + name for name in PROJECTS),
     "mixed": ("index", "english", "new_python", "daily"),
     "blend2": ("invoice", "daily"),
     "blend4": ("invoice", "daily", "lock", "new_python"),
@@ -76,18 +86,19 @@ CHAT = {
 for i in range(4):
     _, _, question, expected, *_ = CASES[f"key{i}"]
     CHAT[f"chat-key{i}"] = (question.removesuffix("\n答案："), expected)
-for key in GROUPS["work4"]:
-    _, _, question, expected, *_ = CASES[key]
-    # Keep the original fenced input and remove the open completion prefix.
-    for syntax in ("python", "cpp"):
-        question = question.removesuffix(chr(96)*3 + syntax + "\n")
-    CHAT["chat-"+key] = (question, expected)
+for name in PROJECTS:
+    for variant, lines in (("work",256), ("cold",512)):
+        question = logged_task(name, lines)
+        # Keep the original fenced input and remove the open completion prefix.
+        for syntax in ("python", "cpp"):
+            question = question.removesuffix(chr(96)*3 + syntax + "\n")
+        CHAT[f"chat-{variant}-{name}"] = (question, CASES[name][3])
 
 
 def conversation(name):
     """Two follow-ups contain a different previous question with its known answer."""
     text = CHAT[name][0]
-    if name.startswith("chat-work-"):
+    if name.startswith(("chat-work-","chat-cold-")):
         return [dict(role="system", content="The earlier test log is background data. Complete the current task. "
                      "Return only the edited code or text, without Markdown fences or commentary."),
                 dict(role="user", content=text)]
@@ -100,9 +111,10 @@ def conversation(name):
 
 def chat(client, base, name, *, capture=None):
     _, expected = CHAT[name]
-    work = name.startswith("chat-work-")
+    cold = name.startswith("chat-cold-")
+    work = cold or name.startswith("chat-work-")
     limit = 1536 if work else 512 if name.startswith("chat-key") else 256
-    body = json.dumps(dict(messages=conversation(name), seed=42, cache_prompt=True,
+    body = json.dumps(dict(messages=conversation(name), seed=42, cache_prompt=not cold,
                            temperature=0, reasoning_effort="low", max_tokens=limit, stream=True,
                            stream_options={"include_usage": True}), ensure_ascii=False).encode()
     req = Request(base + "/v1/chat/completions", data=body, headers={"Content-Type": "application/json"})
@@ -123,11 +135,13 @@ def chat(client, base, name, *, capture=None):
                 stop = choice.get("finish_reason") or stop
     wall = clock() - start
     check(tm, "Missing streamed chat timings")
+    if cold:
+        check(tm.get("cache_n")==0, "Unexpected reuse in cold chat")
     if capture is not None:
         # Diagnostics are local and opt-in. Only collect visible assistant
         # text, never reasoning, and keep the on-disk report digest-only.
         capture(answer)
-    matched = correct(name.removeprefix("chat-work-"), answer, expected) if work else answer.strip() == expected
+    matched = correct(name.split("-",2)[2], answer, expected) if work else answer.strip() == expected
     return dict(name=name, group="chat", request=digest(body), output=digest(answer.encode()),
                 ok=matched and stop == "stop", n=tm["predicted_n"], stop=stop,
                 cached=tm["cache_n"], prompt=tm["prompt_n"], pp_ms=tm["prompt_ms"],
@@ -306,6 +320,8 @@ def execute(args):
     check(not args.fold_test or (args.slots in (2,4) and args.context//args.slots >= 4096),
           "Fold probe needs multiple slots with 4096 tokens per slot")
     check(len(set(args.groups)) == len(args.groups), "Duplicate groups")
+    if any(g.startswith("chat-cold") for g in args.groups):
+        check(args.context//args.slots > 8192, "Long cold chats need more than 8K per slot")
     args.out.mkdir(exist_ok=True, parents=True)
     path = args.out / "run.json"
     check(not path.exists(), "Choose a fresh --out folder")

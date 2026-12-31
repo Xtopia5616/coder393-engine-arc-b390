@@ -295,6 +295,32 @@ class ParallelProfileTests(unittest.TestCase):
 
 
 class ConcurrentMeasurementTests(unittest.TestCase):
+    def test_cold_chats_disable_reuse_and_retain_the_same_edit_request_and_grade(self):
+        self.assertEqual(bench.GROUPS["chat-cold4"][:2], bench.GROUPS["chat-cold2"])
+        timings = dict(predicted_n=10,cache_n=0,prompt_n=9160,prompt_ms=60,predicted_ms=25)
+        for name in bench.GROUPS["chat-cold4"]:
+            task = name.removeprefix("chat-cold-")
+            reference = bench.CASES[task][3]
+            warm = bench.conversation("chat-work-"+task)
+            cold = bench.conversation(name)
+            self.assertEqual(warm[0],cold[0])
+            self.assertEqual(cold[1]["content"].count("  PASS  "),512)
+            self.assertEqual(warm[1]["content"].split("Current task:")[-1],cold[1]["content"].split("Current task:")[-1])
+            client=Mock()
+            def serve(req,timeout):
+                data = json.loads(req.data)
+                self.assertEqual(data["messages"],cold)
+                self.assertIs(data["cache_prompt"],False)
+                self.assertEqual(data["max_tokens"],1536)
+                item=dict(choices=[dict(delta=dict(content=reference),finish_reason="stop")],timings=timings)
+                return io.BytesIO(b"data: "+json.dumps(item).encode()+b"\n\ndata: [DONE]\n\n")
+            client.open.side_effect = serve
+            timings["cache_n"]=0
+            self.assertTrue(bench.chat(client,"http://127.0.0.1",name)["ok"])
+            timings["cache_n"]=1
+            with self.assertRaisesRegex(ValueError,"reuse"):
+                bench.chat(client,"http://127.0.0.1",name)
+
     def test_chat_failure_diagnostics_capture_only_visible_text_and_omit_it_from_reports(self):
         def event(delta, stop=None):
             result = {"choices":[{"delta":delta, "finish_reason":stop}]}
