@@ -1,0 +1,44 @@
+--- a/engine/src/ggml/src/ggml-vulkan/b390/gen_v50_spv.cpp
++++ b/engine/src/ggml/src/ggml-vulkan/b390/gen_v50_spv.cpp
+@@ -490,6 +490,41 @@
+     [[unroll]] for (uint r = 0u; r < 8u; ++r) { m_row[r] = -1e30; l_row[r] = 0.0; }
+     uint kv_pi_c = tid >> 1u, kv_pi_pr = tid & 1u;
+     uint t_full_end = t_beg;
++
++    // A group of 8 queries may cover disjoint positions. Derive the
++    // non-empty range and its completely visible prefix from every entry.
++    if (p.has_mask == 2u && t_beg < t_end && tiles_per <= 32u && p.KV >= 4096u) {
++        uint live = 0u, mixed = 0u;
++        for (uint i = tid; i < (t_end - t_beg) * TILE; i += WG) {
++            uint k = t_beg * TILE + i;
++            uint flag = 1u << (i / TILE);
++            for (uint r = q_off; r < min(q_off + 8u, p.N_q); ++r) {
++                uint val = k < p.KV ? uint(mbuf.m[r * p.m_nb1 + k]) : 0xfc00u;
++                live  |= val == 0xfc00u ? 0u : flag;
++                mixed |= val == 0u ? 0u : flag;
++            }
++        }
++        uint has_keys = subgroupOr(live);
++        uint masked = subgroupOr(mixed);
++        if (lane == 0u) {
++            s_kv[sg] = has_keys;
++            s_kv[sg + 16u] = masked;
++        }
++        barrier();
++        live = subgroupOr(s_kv[lane]);
++        mixed = subgroupOr(s_kv[lane + 16u]);
++        barrier();
++        uint start = t_beg;
++        if (live == 0u) {
++            t_end = t_beg;
++        } else {
++            uint lo = uint(findLSB(live));
++            t_beg = start + lo;
++            t_end = start + uint(findMSB(live)) + 1u;
++            mixed &= 0xffffffffu << lo;
++            t_full_end = mixed == 0u ? t_end : min(start + uint(findLSB(mixed)), t_end);
++        }
++    }
+     if (t_beg < t_end && p.has_mask != 2u) {
+         uint cand = (p.has_mask != 0u) ? ((p.KV > p.N_q) ? min(t_end, (p.KV - p.N_q) / TILE) : t_beg) : min(t_end, p.KV / TILE);
+         if (cand > t_beg) {
