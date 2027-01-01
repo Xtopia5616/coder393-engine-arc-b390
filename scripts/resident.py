@@ -173,9 +173,22 @@ def replay_schedule(slots, rounds, active):
                 yield group, turn, list(range(n))
 
 
+def phase_request(slot, history, amount, group, cache_miss):
+    q = request(slot, history, amount)
+    # The caller changes token zero at the start of every replay pair.
+    # A miss keeps normal prompt caching enabled, unlike the forced cold
+    # benchmark, where cache_prompt=False can skip early draft prefill.
+    if group == "cold":
+        q["cache_prompt"] = cache_miss
+    return q
+
+
 def compare_replays(trials):
     """Require identical prompts and both phases before comparing timings."""
     check(bool(trials), "No replays")
+    cache_miss = trials[0].get("cache_miss", False)
+    check(type(cache_miss) is bool and all(d.get("cache_miss", False) is cache_miss for d in trials),
+          "Different or invalid cold cache settings")
     reference = None
     report = []
     for data in trials:
@@ -186,6 +199,7 @@ def compare_replays(trials):
         expected = list(replay_schedule(slots, rounds, active))
         check(len(expected) == len(data["cases"]), "Missing phase")
         times, results, inputs, replayed, rankings = {}, {}, {}, {}, {}
+        cold_inputs = set()
         for batch, (group, turn, order) in zip(data["cases"], expected, strict=True):
             rows = batch["rows"]
             n = len(order)
@@ -200,6 +214,9 @@ def compare_replays(trials):
                 check(r["input"] == inputs.setdefault((turn,n,i),r["input"]), "Changed input on resume")
                 if group == "cold":
                     check(r["cached"] == 0, "Invalid cold request")
+                    if cache_miss:
+                        check(r["input"] not in cold_inputs, "Reused a cache-miss prompt")
+                        cold_inputs.add(r["input"])
                     if turn >= 0:
                         rankings[(turn, n, i)] = r["top"]
                 else:
@@ -224,6 +241,7 @@ def compare_replays(trials):
             wall_tps = dict(cold_input=round(1000 * prompt_tokens / median(values["cold"]), 2),
                             resume_output=round(1000 * n * BUDGET / median(values["resume"]), 2))
             report.append(dict(runtime=data["runtime"],layout=data["layout"],slots=slots,active=n,
+                               cache_miss=cache_miss,
                                cache_ram_mib=cache_budget(data),
                                compact_prefill=data.get("compact_prefill"),cold_tail=data.get("cold_tail"),
                                prompt_tokens=prompt_tokens,wall_tps=wall_tps,
@@ -279,6 +297,8 @@ def execute(args):
                 rounds=args.rounds,cases=[],complete=False)
     if args.replay:
         info["active"] = args.replay
+        if args.cache_miss:
+            info["cache_miss"] = True
     if args.gpu_memory:
         info["gpu_process"] = {}
 
@@ -303,10 +323,7 @@ def execute(args):
                     for slot in order:
                         histories[slot].extend([110+slot+WIDTHS.index(width)] * width)
                 amount = BUDGET if group in ("single","all","resume") else 1
-                queries = [request(i,histories[i],amount) for i in order]
-                if group == "cold":
-                    for q in queries:
-                        q["cache_prompt"] = False
+                queries = [phase_request(i, histories[i], amount, group, args.cache_miss) for i in order]
                 start = time.perf_counter()
                 replies = together(base,queries) if len(queries)>1 else [post(base,"/completion",queries[0])]
                 elapsed = 1000*(time.perf_counter()-start)
@@ -334,6 +351,8 @@ def main():
     parser.add_argument("--layout",choices=("normal","rows","split","dense"),default="normal")
     parser.add_argument("--replay",type=int,nargs="+",metavar="ACTIVE",
                         help="pair cold prompts with their cached continuations at each active width")
+    parser.add_argument("--cache-miss", action="store_true",
+                        help="with --replay, leave caching enabled while replacing the first input token")
     parser.add_argument("--batch-widths", action="store_true", help="submit all equal-length fixed suffixes at once")
     add_batch_options(parser)
     parser.add_argument("--no-cold-tail",action="store_true")
@@ -343,6 +362,8 @@ def main():
     parser.add_argument("--rounds",type=int,choices=range(1,7),default=3)
     parser.add_argument("--gpu-memory",action="store_true")
     args = parser.parse_args()
+    if args.cache_miss and (args.compare or not args.replay):
+        parser.error("--cache-miss needs --out and --replay")
     if args.compare:
         data = [json.loads(p.read_bytes()) for p in args.compare]
         print(json.dumps((compare_replays if "active" in data[0] else compare)(data),indent=2))

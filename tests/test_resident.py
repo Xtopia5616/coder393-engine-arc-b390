@@ -2,7 +2,8 @@
 from copy import deepcopy
 import unittest
 
-from scripts.resident import compare, compare_replays, fingerprint, replay_schedule, request, result, schedule, summarize
+from scripts.resident import (compare, compare_replays, fingerprint, phase_request, replay_schedule,
+                              request, result, schedule, summarize)
 
 
 def sample(slots=2, *, grouped=False):
@@ -92,6 +93,40 @@ class ResidentTests(unittest.TestCase):
         other["cases"][-2]["rows"][0]["top"][1][1] = -1.1
         changed = compare_replays([first,other])[-1]
         self.assertEqual((changed["same_first"],changed["same_top6"]), (2,1))
+
+    def test_cache_miss_keeps_caching_enabled_and_cannot_mix_with_a_bypass(self):
+        self.assertFalse(phase_request(0, [15], 1, "cold", False)["cache_prompt"])
+        self.assertTrue(phase_request(0, [15], 1, "cold", True)["cache_prompt"])
+        for mode in (True, False):
+            self.assertTrue(phase_request(0, [15], 64, "resume", mode)["cache_prompt"])
+        base = self.replay()
+        miss = dict(base, cache_miss=True)
+        self.assertFalse(compare_replays([base])[0]["cache_miss"])
+        self.assertTrue(all(r["cache_miss"] for r in compare_replays([miss])))
+        for pair in ([base, miss], [miss, base], [dict(miss, cache_miss=1)], [base, dict(base, cache_miss=0)]):
+            with self.assertRaisesRegex(ValueError, "cold cache settings"):
+                compare_replays(pair)
+        miss["cases"][-2]["rows"][0]["input"] = miss["cases"][0]["rows"][0]["input"]
+        with self.assertRaisesRegex(ValueError, "Reused a cache-miss"):
+            compare_replays([miss])
+
+    def test_cache_miss_cli_only_changes_new_replay_trials(self):
+        from contextlib import redirect_stderr
+        from io import StringIO
+        from unittest.mock import patch
+        from scripts import resident
+
+        with patch.object(resident, "execute") as execute:
+            for switches in (["--out", "demo"], ["--compare", "run.json", "--replay", "1"]):
+                with patch("sys.argv", ["resident.py", "--cache-miss", *switches]), redirect_stderr(StringIO()):
+                    with self.assertRaises(SystemExit) as error:
+                        resident.main()
+                    self.assertEqual(error.exception.code, 2)
+            execute.assert_not_called()
+            for flags in ([], ["--cache-miss"]):
+                with patch("sys.argv", ["resident.py", "--out", "demo", "--replay", "1", *flags]):
+                    resident.main()
+                    self.assertIs(execute.call_args.args[0].cache_miss, bool(flags))
 
     def test_compare_identifies_reduced_ram_cache_and_prior_default(self):
         for source, render in ((self.replay(), compare_replays), (sample(), compare)):
