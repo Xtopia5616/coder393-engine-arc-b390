@@ -24,13 +24,14 @@ https://aka.ms/vc14/vc_redist.x64.exe
    默认窗口为 128K，单槽，内存提示缓存，只监听本机。
    两个并发任务可用 .\start-spellbreak.cmd --slots 2（每槽 64K）。
    四个任务可用 --slots 4（每槽 32K）。槽数共享一份模型，不能再开第二个服务。
-   新版在多槽下加快长提示的读取，舍入差异可能改变回答。需要复核时可用
+   rc.6 在多槽下优化了批量验证和长历史回访。并发调度和舍入可能改变回答。可用
    .\start-spellbreak.cmd --slots 2 --dense-kv 切回之前的计算方式。两种方式的磁盘缓存分开存放。
    如另有 Coder393 Suite 离线包，把两个目录解压到同一个空目录，下载模型后可双击 Suite 下的 start.cmd。
    在另一个终端进入解压目录，运行 .\smoke-test.cmd，预期答案为 96。
    客户端的 OpenAI 兼容基址为 http://127.0.0.1:8093/v1
    两个启动脚本都支持 --check 检查运行文件和模型头，--dry-run 仅预览启动命令。
    物理内存紧张时可以用 --cache-ram 512 减少提示缓存，旧会话可能需要重算。
+   多槽内存缓存紧张时会尝试无损压缩检查点。单槽和磁盘缓存保留原来的存储方式。
    也可用 --context 32768 缩小总窗口。
    可用物理内存低于 256 MiB 时推理服务会停止。
 
@@ -43,8 +44,9 @@ Windows quick start
    Original model: run download-models.cmd, then start.cmd.
    Merged Spellbreak model: run download-spellbreak.cmd, then start-spellbreak.cmd.
    The presets share draft.gguf. Stop the running server with Ctrl+C before switching.
-   Use --slots 2 or --slots 4 for parallel requests. Long prompts may produce different
-   answers due to rounding. Add --dense-kv to select the earlier computation path.
+   Use --slots 2 or --slots 4 for parallel requests. Scheduling and rounding may change
+   answers. Add --dense-kv to select the earlier KV calculation path.
+   With multiple slots, rc.6 can compress checkpoints when the RAM prompt cache fills.
    Use --cache-ram 512 to retain fewer idle prompts without shrinking the context.
    Run smoke-test.cmd in a second terminal to check the active server.
    This package includes the inference runtime and embedded Python. The paired model

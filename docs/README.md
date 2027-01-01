@@ -8,7 +8,7 @@
 |---|---|
 | 模型、量化、草稿算法、推理引擎分别是谁做的 | [贡献与成效](credits.md)，含模型卡、研究团队、关键合并记录和可核对的指标 |
 | 和官方原版相比，哪些场景更快，哪些会答错 | [四组实机对照](benchmark.md)，含复测命令、局限和错误复查 |
-| 同时运行几个代码任务，单槽、双槽与四槽如何选 | [并发模式](concurrency.md) · [rc.5 新输入、续写和空闲槽的实测数据](../benchmarks/b390-parallel/rc5/README.md) |
+| 同时运行几个代码任务，单槽、双槽与四槽如何选 | [并发模式](concurrency.md) · [rc.6 单会话开销与多任务对照](../benchmarks/b390-parallel/rc6/README.md) · [rc.5 长提示](../benchmarks/b390-parallel/rc5/README.md) |
 | 自己复算速度、首字延迟和接受率 | [数据与完整表格](../benchmarks/b390-32k/v1.0.1/README.md) · [合成题与判分规则](../scripts/workloads.py) |
 | 早期优化如何演进，为什么选 v0.5.5 | [历史实验](history.md) · [选型与发布验证](validation.md) |
 

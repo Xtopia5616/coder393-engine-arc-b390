@@ -2,7 +2,7 @@
 
 这是 **Muse Glimmer 1.5 30B Coder393 的配套 Windows 推理引擎**，专为 **Intel Arc B390** 调优了 Vulkan 计算内核和 DFlash2 投机解码。
 
-**当前源码 v1.1.0-rc.5** 支持单进程 1、2、4 槽。默认仍是单槽，两个任务可试 `start-spellbreak.cmd --slots 2`。总窗口 128K 时，双槽各有 64K。新版主要加快并发读取长提示，使用 `--dense-kv` 可切回原计算方式。下方 v1.0.2 下载是原单槽正式版。[并发实测与使用](docs/concurrency.md) · [从源码构建](engine/README.md)
+**当前源码 v1.1.0-rc.6** 支持单进程 1、2、4 槽。单个会话默认使用完整的 128K 窗口。两项独立任务可以用 `start-spellbreak.cmd --slots 2`，每个槽分得 64K。候选版包含并发计算和内存提示缓存优化。下方 v1.0.2 下载仍是单槽正式版。[并发实测与使用](docs/concurrency.md) · [从源码构建](engine/README.md)
 
 **[下载 Windows x64 免编译包](https://github.com/Xtopia5616/coder393-engine-arc-b390/releases/download/v1.0.2/coder393-on-intel-arc-b390-v1.0.2-windows-x64.zip)** · [快速开始](#快速开始) · [历代优化](#历代优化) · [实测与复现](docs/benchmark.md) · [贡献与成效](docs/credits.md) · [文档索引](docs/README.md) · [English](docs/english.md)
 
@@ -10,7 +10,7 @@
 
 ## 同一台 B390 上，实际快多少
 
-**新版并发**　与 rc.4 相比，双槽同时读入各 16K 词元并生成首词元，耗时中位数从 57.64 秒降至 43.64 秒。原样提交并各生成 64 词元时从 3.53 秒升至 3.82 秒。[完整对照与失败样例](benchmarks/b390-parallel/rc5/README.md)
+**新版并发**　在一台 B390 上，216 条并发补全和聊天编辑的可见结果逐条一致，rc.6 比 rc.4 少用 15.3% 时间。混合任务的严格得分有下降，长文问答建议先用单槽。两个独立代码任务可以试双槽，四槽请先核对结果。[单路开销、并发耗时与失败样例](benchmarks/b390-parallel/rc6/README.md)
 
 **长文预填充**　首次读入 9,507 个词元用时 **12.82 秒**，官方最快一组为 27.51 秒，输入吞吐约为其 **2.15 倍**。
 

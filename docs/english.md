@@ -137,6 +137,8 @@ The v1.1.0 release candidate adds opt-in multi-request support. Build from sourc
 
 To leave more memory for other applications, use `--cache-ram 512`. The in-memory prompt cache accepts 256, 512, 768 or 1024 MiB. Smaller budgets may evict idle conversations sooner. The model and active KV buffers still occupy memory separately, and the per-slot context stays the same.
 
+Version 1.1.0-rc.6 can compress recent checkpoints inside each idle prompt when the RAM cache comes under pressure. This is lossless, uses no references across prompts and leaves the disk format unchanged. Parallel verification also uses dedicated B390 kernels. Slot assignment and the order of floating-point operations can change the output, even with greedy decoding. On one B390, the same 216 concurrent completions and chat edits took 15.3% less time than rc.4 and produced identical visible text. Strict checks on a separate mixed workload fell from 126/144 to 121/144 with two slots. For long context or one interactive job, start with a single slot. [Timings, controls and failed checks](../benchmarks/b390-parallel/rc6/README.md).
+
 Starting in v1.1.0-rc.5, the parallel runtime can gather the visible KV rows for 257–512 consecutive text tokens from one sequence. Up to 48 tokens from other slots can precede that prompt in the same batch. They keep the dense mask, and the two results are joined in the original order. Incremental decoding and batches that cannot be split safely use the full mask. Temporary INT8 packing uses the magnitude of each signed Q4_0 scale to set its range.
 
 For long, private prompts with `cache_prompt=false`, early draft updates can be skipped if the full sliding window can be rebuilt before checkpointing. The target model still processes the entire prompt.
