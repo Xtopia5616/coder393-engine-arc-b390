@@ -25,17 +25,50 @@ def plan(slots):
         yield "again", 1
 
 
+def _stamp(text, match):
+    start = text.rfind("\n", 0, match.start()) + 1
+    found = re.match(r"\s*(\d+)\.(\d+)\.(\d+)\.(\d+) ", text[start:match.start()])
+    check(found is not None, "Missing log timestamp")
+    m, s, ms, us = map(int, found.groups())
+    check(s < 60 and ms < 1000 and us < 1000, "Malformed log timestamp")
+    return ((60*m+s)*1000+ms)*1000+us
+
+
+def wait_expected(batch, slots):
+    # Older traces contain no release timestamps and expected a wait on
+    # each transition. Never waive a missing event without timing evidence.
+    if "since_release_us" not in batch:
+        return True
+    ages = batch["since_release_us"]
+    check(isinstance(ages, list) and len(ages) == slots and
+          all(type(us) is int and us >= 0 for us in ages), "Invalid release ages")
+    slot = batch["rows"][0]["slot"]
+    check(type(slot) is int and 0 <= slot < slots, "Invalid waiting slot")
+    return ages[slot] <= 2_000_000 and any(us <= 2_000_000 for i, us in enumerate(ages) if i != slot)
+
+
 def markers(text, cases):
     starts = list(re.finditer(r"id +(\d+) \| task (\d+) \| processing task,", text))
     waits = list(re.finditer(r"B390 arrival wait=(\d+) ready=([01])", text))
     check(len(waits) == text.count("B390 arrival wait="), "Partial arrival log")
+    released = {}
+    for m in re.finditer(r"id +(\d+) \| task (\d+) \| stop processing:", text):
+        key = int(m[1]), int(m[2])
+        check(key not in released, "Duplicate slot release")
+        released[key] = _stamp(text, m)
     cursor = j = 0
-    for b in cases:
+    for idx, b in enumerate(cases):
         end = cursor + len(b["rows"])
         ids = {int(m[1]): int(m[2]) for m in starts[cursor:end]}
         check(len(ids) == end-cursor, "Duplicate or missing start")
         for r in b["rows"]:
             r["task"] = ids[r["slot"]]
+        if b["mode"] == "leave":
+            check(idx and cases[idx-1]["mode"] == "all", "Expected full preceding batch")
+            before = sorted((r["slot"], r["task"]) for r in cases[idx-1]["rows"])
+            check(all(key in released for key in before), "Missing slot release")
+            now = _stamp(text, starts[cursor])
+            b["since_release_us"] = [now - released[key] for key in before]
         b["waits"] = []
         stop = starts[end].start() if end < len(starts) else len(text)
         while j < len(waits) and waits[j].start() < stop:
@@ -59,10 +92,12 @@ def verify(d):
         check(math.isfinite(b["ms"]) and b["ms"] > 0, "Invalid wall time")
         times.setdefault(mode, []).append(b["ms"])
         stalls.setdefault(mode, [])
-        if mode != "leave" or not d["arrival_us"]:
+        recent = mode == "leave" and wait_expected(b, n)
+        if not recent or not d["arrival_us"]:
             check(not b["waits"], f"Unexpected delay in {mode}")
         else:
-            check(b["waits"] and all(us >= 0 and ready in (0, 1) for us, ready in b["waits"]), "Missing wait")
+            check(b["waits"] and all(type(us) is int and us >= 0 and ready in (0, 1)
+                                     for us, ready in b["waits"]), "Missing wait")
             stalls[mode].append(sum(us for us, _ in b["waits"]))
         if mode == "all":
             check(sorted(r["slot"] for r in b["rows"]) == list(range(n)), "Duplicate slot")
