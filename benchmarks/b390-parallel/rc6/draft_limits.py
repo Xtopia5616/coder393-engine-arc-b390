@@ -35,6 +35,39 @@ def compare(a, b):
     return driver["compare"]([a, b])
 
 
+def placement(a, b):
+    """Separate physical slot changes from logical output changes."""
+    compare(a, b)
+    count = off_moves = on_moves = moved = changed_on_move = changed_in_place = 0
+    same, same_slots = [], []
+    for x, y in zip(a["cases"], b["cases"], strict=True):
+        if x["turn"] < 0:
+            continue
+        equal_slots = equal_tokens = True
+        for i, (u, v) in enumerate(zip(x["rows"], y["rows"], strict=True)):
+            count += 1
+            off_moves += u["slot"] != i
+            on_moves += v["slot"] != i
+            other = u["slot"] != v["slot"]
+            changed = u["output"] != v["output"]
+            moved += other
+            changed_on_move += other and changed
+            changed_in_place += not other and changed
+            equal_slots &= not other
+            equal_tokens &= not changed
+        if equal_tokens:
+            same.append((x["ms"], y["ms"]))
+            if equal_slots:
+                same_slots.append(same[-1])
+
+    def elapsed(pairs):
+        return [len(pairs), sum(x > y for x, y in pairs),
+                round(sum(x for x, _ in pairs)/1000, 3), round(sum(y for _, y in pairs)/1000, 3)]
+
+    return dict(rows=[count, off_moves, on_moves, moved, changed_on_move, changed_in_place],
+                same=elapsed(same), same_slots=elapsed(same_slots))
+
+
 def finish(log, data):
     data["tails"] = driver["dispatch"](log)
     data["tasks"] = driver["tasks"](log, data["slots"])
@@ -54,7 +87,8 @@ if __name__ == "__main__":
     parser.add_argument("--off", action="store_true")
     args = parser.parse_args()
     if args.compare:
-        print(json.dumps(compare(*(json.loads(p.read_bytes()) for p in args.compare)), indent=2))
+        a, b = (json.loads(p.read_bytes()) for p in args.compare)
+        print(json.dumps(dict(limits=compare(a, b), placement=placement(a, b)), indent=2))
     else:
         args.rounds = 2
         args.length = 512
