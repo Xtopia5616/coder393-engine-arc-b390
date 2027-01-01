@@ -94,6 +94,24 @@ def invoice_variants():
     variants[digest((prefix + "        return 0,  output truncated\n").encode())] = "incomplete_code"
     branch = reference.replace("subtotal += amount", "subtotal += subtotal if False else amount")
     variants[digest((branch + "\n").encode())] = "constant_branch"
+    shipping = reference[reference.index("    if subtotal == 0:"):reference.index("    tax =")]
+    repeated = reference.replace(shipping, shipping * 2)
+    check(repeated != reference, "Missing shipping block")
+    variants[digest((repeated + "\n").encode())] = "repeated_shipping"
+    totals = reference[reference.index("    shipping ="):reference.index("    applied =")]
+    balance = totals[totals.index("    balance ="):]
+    head = reference[:reference.index("    applied =")]
+    inline = head + "    return balance - min(max(credit, 0), balance), tax, shipping"
+    split_if = "quantity <= 0:\n            continue\n        if unit_price <= 0"
+    for name, body in (
+        ("self_add", reference.replace("subtotal += amount", "subtotal += subtotal")),
+        ("separate_continue", reference.replace(guard, split_if)),
+        ("inline_credit", inline),
+        ("repeated_totals", reference.replace(totals, totals * 2)),
+    ):
+        variants[digest((body + "\n").encode())] = name
+    # Exact final bytes at the 320-token ceiling in the summary control.
+    variants[digest((head + balance * 14 + "    balance = sub").encode())] = "repeated_balance_limit"
     return variants
 
 
@@ -109,20 +127,28 @@ def other_variants():
     bad_take = (lock[:start] + "const std::string& guard, std::string& content) {\n"
                 "        std::lock_guard<std::mutex> guard(mu_);\n        auto it = pending_.find(guard);\n"
                 + lock[end:])
-    double_guard = lock.replace("end()) {\n            return false;", "end()) {\n        return false;").replace(
+    short_indent = lock.replace("end()) {\n            return false;", "end()) {\n        return false;")
+    no_branch = lock.replace(guard + "        }\n", "if (it == pending_.end()) {\n")
+    double_guard = short_indent.replace(
         "    void close() {\n", "    void close() {\n        std::lock_guard<std::mutex> guard(mu_);\n")
+    methods = lock[lock.index("    bool take("):lock.index("private:")]
     market = CASES["market"][3]
     codes = [CASES[f"key{i}"][3] for i in range(3)]
     outputs = (
         ("lock", "missing_take", bad_take + "\n"),
+        ("lock", "renamed_map_guard", short_indent.replace("string> pending_;", "string> guard;") + "\n"),
+        ("lock", "mixed_mutex_map", short_indent.replace("string> pending_;", "string> std::mutex mu_;") + "\n"),
+        ("lock", "missing_return_brace", no_branch + "\n"),
+        ("lock", "broken_map_mu", no_branch.replace("string> pending_;", "string> mu_;") + "\n"),
+        ("lock", "repeated_methods", lock.replace(methods, methods * 2) + "\n"),
         ("lock", "double_guard", double_guard + "\n"),
         ("lock", "missing_return", missing + "\n"),
         ("lock", "missing_return_and_ref", missing.replace("std::string content", "std::string& content") + "\n"),
         ("lock", "missing_return_bad_map", missing.replace("string> pending_;", "string> std::string> pending_;") + "\n"),
         ("lock", "pass_by_value", lock.replace("std::string& content", "std::string content") + "\n"),
-        ("lock", "wrong_guard", lock.replace("end()) {\n            return false;",
-                                             "end()) {\n        return false;").replace(
+        ("lock", "wrong_guard", short_indent.replace(
             "void close() {\n        std::lock_guard<std::mutex>", "void close() {\n        std::mutex") + "\n"),
+        ("market", "channel_header", "<|start|>assistant to=user<|message|>" + market),
         ("market", "unrequested_change", market.replace("商量好", "商员好")),
         ("market", "unrequested_change", market.replace("通道", "场地")),
         ("key2", "three_codes", " ".join(codes)),
@@ -139,9 +165,10 @@ def explain_failures(rows):
     for r in rows:
         if r.get("ok") is not False:
             continue
-        if (r["name"] == "invoice" or r["name"].endswith("-invoice")) and r["stop"] in ("word", "eos", "stop"):
+        if r["name"] == "invoice" or r["name"].endswith("-invoice"):
             label = variants.get(r["output"])
-            if label:
+            if label and (r["stop"] in ("word", "eos", "stop") or
+                          (label == "repeated_balance_limit" and r["stop"] == "limit" and r["n"] == 320)):
                 counts[label] += 1
                 continue
         if r["output"] == digest(b"") and r.get("first_ms") is None and r.get("n") == 1:
