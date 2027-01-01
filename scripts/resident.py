@@ -199,6 +199,12 @@ def compare_replays(trials):
         expected = list(replay_schedule(slots, rounds, active))
         check(len(expected) == len(data["cases"]), "Missing phase")
         times, results, inputs, replayed, rankings = {}, {}, {}, {}, {}
+        # With a short SWA history and no checkpoints, single-slot
+        # servers can resend the whole prompt after cache_prompt=False.
+        # Count it separately. A partial loss, longer prompt, normal cache
+        # miss or multi-slot run still has the original reuse requirement.
+        short_bypass = slots == 1 and data["length"] == 1024 and not cache_miss
+        full_replays = {}
         cold_inputs = set()
         for batch, (group, turn, order) in zip(data["cases"], expected, strict=True):
             rows = batch["rows"]
@@ -220,8 +226,10 @@ def compare_replays(trials):
                     if turn >= 0:
                         rankings[(turn, n, i)] = r["top"]
                 else:
-                    check(r["prompt"] <= 516, "Lost prompt on resume")
+                    full = r["prompt"] == size
+                    check(r["prompt"] <= 516 or (short_bypass and full), "Lost prompt on resume")
                     if turn >= 0:
+                        full_replays[n] = full_replays.get(n, 0) + int(full)
                         replayed[n] = max(replayed.get(n,0),r["prompt"])
                 if turn >= 0:
                     results[(turn,n,i,group)] = r["output"]
@@ -246,7 +254,7 @@ def compare_replays(trials):
                                compact_prefill=data.get("compact_prefill"),cold_tail=data.get("cold_tail"),
                                prompt_tokens=prompt_tokens,wall_tps=wall_tps,
                                median_ms={k:round(median(v),3) for k,v in values.items()},
-                               max_recomputed=replayed[n],outputs=len(keys),
+                               max_recomputed=replayed[n],full_replays=full_replays[n],outputs=len(keys),
                                cold=len(cold), same_top6=sum(rankings[k]==reference[2][k] for k in cold),
                                same_first=sum(rankings[k][0][0]==reference[2][k][0][0] for k in cold),
                                generated=len(generated),

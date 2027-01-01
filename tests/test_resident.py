@@ -73,6 +73,23 @@ class ResidentTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unexpected workload"):
             compare_replays([dict(d, slots=4, ctx=32768)])
 
+    def test_short_single_slot_bypass_reports_full_recomputation_not_a_cache_hit(self):
+        d = self.replay()
+        d.update(length=1024, slots=1, ctx=131072, active=[1])
+        d["cases"] = [b for b in d["cases"] if len(b["rows"]) == 1]
+        for batch in d["cases"]:
+            batch["rows"][0].update(cached=0, prompt=1024)
+        row, = compare_replays([d])
+        self.assertEqual((row["max_recomputed"], row["full_replays"], row["generated"]), (1024, 1, 1))
+        for other in (dict(d, slots=2, ctx=65536), dict(d, cache_miss=True)):
+            with self.assertRaisesRegex(ValueError, "Lost prompt"):
+                compare_replays([other])
+        d["cases"][-1]["rows"][0].update(cached=1, prompt=1023)
+        with self.assertRaisesRegex(ValueError, "Lost prompt"):
+            compare_replays([d])
+        d["cases"][-1]["rows"][0].update(cached=1023, prompt=1)
+        self.assertEqual(compare_replays([d])[0]["full_replays"], 0)
+
     def test_replay_pairs_cold_and_resume_per_width(self):
         first = self.replay()
         other = deepcopy(first)
