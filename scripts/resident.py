@@ -18,7 +18,7 @@ from scripts.probe_slots import together, post
 from scripts.warm_peers import fingerprint
 
 WIDTHS = (1, 7, 8, 9, 16)
-LENGTHS = (4096, 8192, 9216, 16384, 32768)
+LENGTHS = (1024, 4096, 8192, 9216, 16384, 32768, 61440)
 BUDGET = 64
 
 

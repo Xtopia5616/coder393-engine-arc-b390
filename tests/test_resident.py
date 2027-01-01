@@ -58,6 +58,20 @@ class ResidentTests(unittest.TestCase):
             data["cases"].append(dict(group=group, turn=turn, ms=ms, rows=rows))
         return data
 
+    def test_replays_cover_short_prompts_and_nearly_full_dual_contexts(self):
+        for length in (1024, 61440):
+            d = self.replay()
+            d["length"] = length
+            for item in d["cases"]:
+                for r in item["rows"]:
+                    field = "cached" if item["group"] == "resume" else "prompt"
+                    r[field] += length - 4096
+            one, both = compare_replays([d])
+            self.assertEqual((one["prompt_tokens"], both["prompt_tokens"]), (length, 2*length+11))
+            self.assertEqual((one["max_recomputed"], both["max_recomputed"]), (4, 4))
+        with self.assertRaisesRegex(ValueError, "Unexpected workload"):
+            compare_replays([dict(d, slots=4, ctx=32768)])
+
     def test_replay_pairs_cold_and_resume_per_width(self):
         first = self.replay()
         other = deepcopy(first)
