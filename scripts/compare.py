@@ -107,8 +107,12 @@ def add_batch_options(parser):
         parser.add_argument("--" + key.replace("_", "-"), action="store_true", help=description)
 
 
+def batch_flags(args):
+    return {key: getattr(args, key) for key in BATCH_SWITCHES}
+
+
 def batch_options(env, args):
-    overrides = {key: getattr(args, key) for key in BATCH_SWITCHES}
+    overrides = batch_flags(args)
     for key, disabled in overrides.items():
         if disabled:
             env[BATCH_SWITCHES[key][0]] = "1"

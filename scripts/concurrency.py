@@ -16,7 +16,7 @@ from urllib.request import Request
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from launcher import run
-from scripts.compare import (add_batch_options, batch_options, binary_id, cache_pack_mode, check, check_idle,
+from scripts.compare import (add_batch_options, batch_flags, batch_options, binary_id, cache_pack_mode, check, check_idle,
                              clock, digest, measure, payload_for, save_report, service)
 from scripts.workloads import tasks, correct
 from scripts.http_probe import client_for
@@ -351,7 +351,7 @@ def params(args, port):
     if args.keep_checkpoints:
         env["CODER_B390_KEEP_CHECKPOINTS"] = "1"
     cache_pack_mode(env, args.cache_pack)
-    overrides = batch_options(env, args)
+    batch_options(env, args)
     if args.separate_turns:
         env["CODER_V51_COMPACT_TURNS"] = "0"
     if args.couple_copy:
@@ -417,7 +417,7 @@ def execute(args):
                 keep_idle="--no-cache-idle-slots" in cmd, keep_siblings=args.keep_siblings,
                 keep_checkpoints=args.keep_checkpoints, separate_turns=args.separate_turns,
                 cache_pack=args.cache_pack, couple_copy=args.couple_copy,
-                **overrides,
+                **batch_flags(args),
                 evict_system=args.evict_system,
                 qmax=args.qmax, reference_attention=args.reference_attention, dense=args.dense, share=args.share,
                 compact_prefill="CODER_B390_PREFILL_ROWS" in env, cold_tail="CODER_B390_COLD_TAIL" in env,

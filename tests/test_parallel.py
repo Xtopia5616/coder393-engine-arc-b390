@@ -108,6 +108,28 @@ class PeerTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "partially filled"):
                 bench.cold_cancellation("test",None)
 
+    def test_concurrency_report_flags_match_the_launched_environment(self):
+        # Exercise initialization up to service startup, including writing the
+        # partial report used when the process exits before inference.
+        for flags in ([], ["--no-batch-gemm", "--no-idle-recheck", "--no-fast-cancel"]):
+            with self.subTest(flags=flags), tempfile.TemporaryDirectory() as root:
+                args = bench.parser().parse_args(["--slots", "2", "--out", root] + flags)
+                with (patch.object(bench, "check_idle"), patch.object(run, "validate_files"),
+                      patch.object(run, "validate_parallel"), patch.object(run, "runtime_version", return_value="test"),
+                      patch.object(bench, "binary_id", return_value={}),
+                      patch.object(bench, "service", side_effect=RuntimeError("before startup")) as start):
+                    with self.assertRaisesRegex(RuntimeError, "before startup"):
+                        bench.execute(args)
+                start.assert_called_once()
+                _, env, _, info = start.call_args.args
+                saved = json.loads((Path(root)/"run.json").read_bytes())
+                self.assertEqual(saved, info)
+                self.assertFalse(info["complete"])
+                for key, (variable, _) in compare.BATCH_SWITCHES.items():
+                    expected = "--" + key.replace("_", "-") in flags
+                    self.assertIs(info[key], expected)
+                    self.assertEqual(env.get(variable), "1" if expected else None)
+
     def test_all_batch_controls_are_diagnostic_and_opt_in(self):
         parser = bench.parser()
         base = ["--out", "unused", "--slots", "2"]
