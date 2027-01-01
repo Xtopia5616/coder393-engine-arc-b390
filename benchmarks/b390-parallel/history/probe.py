@@ -2,6 +2,7 @@
 import argparse
 import json
 from pathlib import Path
+import re
 import socket
 import sys
 import time
@@ -84,6 +85,12 @@ def schedule(reverse):
         yield phase, reuse, names[::-1] if reverse else names
 
 
+def check_draft(trace, idle):
+    # Keep both models, the B390 profile and the same slot settings.
+    seen = re.findall(r"\bb390-profile match=1 auto=1 split=[01] idle=([01])\b", trace)
+    check(seen == [str(int(idle))], "Draft mode did not match the startup log")
+
+
 def execute(a):
     check_idle()
     with socket.socket() as sock:
@@ -91,6 +98,8 @@ def execute(a):
         port = sock.getsockname()[1]
     cmd, env = run.command(port=port, server=a.server, slots=2, context=131072, spellbreak=True, dense_kv=a.dense)
     batch_options(env, a)
+    if a.idle_draft:
+        env["CODER_V3_IDLE"] = "1"
     if a.keep_checkpoints:
         env["CODER_B390_KEEP_CHECKPOINTS"] = "1"
     if a.keep_siblings:
@@ -110,6 +119,9 @@ def execute(a):
     save()
     try:
         with service(cmd, env, a.out/"server.log", info) as (_, base):
+            check_draft((a.out/"server.log").read_text(encoding="utf8", errors="replace"), a.idle_draft)
+            if a.idle_draft:
+                info["idle_draft"] = True
             for phase, reuse, names in schedule(a.reverse):
                 qs = queries(names, reuse, a.brief)
                 start = time.perf_counter()
@@ -117,6 +129,8 @@ def execute(a):
                 wall_ms = round(1000*(time.perf_counter()-start), 3)
                 rows = [result(k, q, r) for k, q, r in zip(names, qs, replies, strict=True)]
                 check(sorted(r["slot"] for r in rows) == [0, 1], "Array did not use both slots")
+                if a.idle_draft:
+                    check(all(r["proposed"] == r["accepted"] == 0 for r in rows), "Unexpected draft tokens")
                 for row, reply in zip(rows, replies, strict=True):
                     if not row["ok"] and a.show_failures:
                         print(row["name"], "failed, received", ascii(reply["content"][:2048]), flush=True)
@@ -135,6 +149,7 @@ if __name__ == "__main__":
     p.add_argument("--reverse", action="store_true", help="change the order within each array")
     p.add_argument("--brief", action="store_true", help="replace only the earlier log with its bounded PASS preview")
     p.add_argument("--dense", action="store_true")
+    p.add_argument("--idle-draft", action="store_true", help="load the same draft but issue no proposals")
     cache = p.add_mutually_exclusive_group()
     cache.add_argument("--keep-checkpoints", action="store_true", help="retain nearby RAM checkpoints")
     cache.add_argument("--keep-siblings", action="store_true", help="skip both RAM-only cache reductions")

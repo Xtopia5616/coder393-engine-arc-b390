@@ -28,6 +28,33 @@ def fixture(reverse=False):
 
 
 class Replay(unittest.TestCase):
+    def test_idle_control_keeps_the_loaded_profile_but_removes_all_proposals(self):
+        marker = "load_model: b390-profile match=1 auto=1 split=0 idle="
+        for idle in (False, True):
+            probe["check_draft"](marker + str(int(idle)), idle)
+            for trace in ("", marker + str(int(not idle)), marker + "0\n" + marker + "1",
+                          marker.replace("auto=1", "auto=0") + str(int(idle))):
+                with self.assertRaises(ValueError):
+                    probe["check_draft"](trace, idle)
+        base = fixture()
+        base.update(profile="b390", compact_prefill=True, cold_tail=True, runtime="1.1.0-rc.6",
+                    keep_checkpoints=False, keep_siblings=False)
+        base.update(dict.fromkeys(stats["BATCH_SWITCHES"], False))
+        quiet = dict(deepcopy(base), idle_draft=True)
+        compare = stats["draft_control"]
+        with self.assertRaisesRegex(ValueError, "Missing active"):
+            compare(base, quiet)
+        base["batches"][0]["rows"][0].update(proposed=11, accepted=5)
+        result = compare(base, quiet)
+        self.assertEqual((result["proposed"], result["accepted"], result["idle"]["equal"]), (11, 5, 20))
+        for change in (dict(idle_draft=False), dict(runtime="other"), dict(keep_checkpoints=True),
+                       dict(no_batch_gemm=True), dict(cold_tail=False), dict(files={"mismatch": 1})):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                compare(base, dict(quiet, **change))
+        quiet["batches"][-1]["rows"][1]["proposed"] = 1
+        with self.assertRaisesRegex(ValueError, "Draft proposals"):
+            compare(base, quiet)
+
     def test_order_and_phases(self):
         for reverse in (True, False):
             d = fixture(reverse)
