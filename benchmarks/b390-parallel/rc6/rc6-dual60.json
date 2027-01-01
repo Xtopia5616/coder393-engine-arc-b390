@@ -1,0 +1,342 @@
+{
+ "profile": "b390",
+ "runtime": "1.1.0-rc.6",
+ "files": {
+  "llama-server.exe": "3175bfe884a3ff88c33a8531ca1a51e9f29c7b79c6baff4a5e096f59e61f74a5",
+  "llama-server-impl.dll": "537602fc24c1b9b95c8444f380ca6c4466336022fb7d1e0066ccc916fbdec5f5",
+  "llama-common.dll": "e59280a85b5880fd4531da00637df8e46d2f82fe88e8a7570a51a2e4983ae592",
+  "llama.dll": "b4d98d63f5955a1f876e438e9982d59edc99e7c82bdbfa97cd3d34498a1f119e",
+  "ggml.dll": "55c5c80fac5c34c1099d6f498ed811d91e56557fd02a7a9516569bc0559ed93a",
+  "ggml-base.dll": "4e7b05d924639f92aca617d425ef70543aabf4790134ba784b23ac353eee607f",
+  "ggml-cpu.dll": "9d936f2b50fd79d836785c26ff974d9768fd2061466d2630b6e2d60d582e3a55",
+  "ggml-vulkan.dll": "64cc56ca8462759ad8ba941948ffea95622cb842f5bb6c6f598fc51079e8b05d",
+  "mtmd.dll": "413756237a31a9db8995af7b72e7456a10ba8c563b009a0b80530dea05a1b514"
+ },
+ "target": "spellbreak",
+ "length": 61440,
+ "slots": 2,
+ "layout": "normal",
+ "compact_prefill": true,
+ "cold_tail": true,
+ "no_batch_gemm": false,
+ "no_queue_replay": false,
+ "no_idle_recheck": false,
+ "no_queue_reuse": false,
+ "no_arrival_window": false,
+ "no_short_turns": false,
+ "no_draft_tail": false,
+ "no_batch_attention": false,
+ "no_fast_cancel": false,
+ "no_shared_feedback": false,
+ "batch_widths": false,
+ "cache_ram_mib": 1024,
+ "rounds": 3,
+ "cases": [
+  {
+   "group": "cold",
+   "turn": -1,
+   "ms": 100159.577,
+   "rows": [
+    {
+     "slot": 0,
+     "input": "912720ee997afe2d2b8fb0f292266a7751a539cb30691046f5a4f5b0d541bfd6",
+     "output": "6ed1410910cd5ac03b867ca6895b17ba3e1fb50892f49d9344b401d920c82d30",
+     "cached": 0,
+     "prompt": 61440,
+     "n": 1,
+     "pp": 100108.489,
+     "decode": 0.001,
+     "proposed": 0,
+     "accepted": 0,
+     "top": [
+      [
+       1251,
+       -0.0594337098300457
+      ],
+      [
+       1079,
+       -3.9076249599456787
+      ],
+      [
+       40,
+       -5.1823530197143555
+      ],
+      [
+       1043,
+       -5.470594882965088
+      ],
+      [
+       6453,
+       -5.497531890869141
+      ],
+      [
+       1488,
+       -5.79515266418457
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "group": "resume",
+   "turn": -1,
+   "ms": 3068.556,
+   "rows": [
+    {
+     "slot": 0,
+     "input": "912720ee997afe2d2b8fb0f292266a7751a539cb30691046f5a4f5b0d541bfd6",
+     "output": "55d5ffafcbce33139f7a5c4f44ae6d836dd67cdddc4d19f189df00aef853c5c4",
+     "cached": 61439,
+     "prompt": 1,
+     "n": 64,
+     "pp": 368.228,
+     "decode": 2665.28,
+     "proposed": 68,
+     "accepted": 54
+    }
+   ]
+  },
+  {
+   "group": "cold",
+   "turn": 0,
+   "ms": 101689.174,
+   "rows": [
+    {
+     "slot": 0,
+     "input": "79102bd139578c1e7bfd1a205cf197842fe7af2b1d4d5b61aeb8596e00539f3d",
+     "output": "6ed1410910cd5ac03b867ca6895b17ba3e1fb50892f49d9344b401d920c82d30",
+     "cached": 0,
+     "prompt": 61440,
+     "n": 1,
+     "pp": 101426.558,
+     "decode": 0.001,
+     "proposed": 0,
+     "accepted": 0,
+     "top": [
+      [
+       1251,
+       -0.04738517850637436
+      ],
+      [
+       1079,
+       -4.470952987670898
+      ],
+      [
+       6453,
+       -5.101292610168457
+      ],
+      [
+       1043,
+       -5.858029365539551
+      ],
+      [
+       1488,
+       -5.933733940124512
+      ],
+      [
+       2223,
+       -6.029060363769531
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "group": "resume",
+   "turn": 0,
+   "ms": 2142.135,
+   "rows": [
+    {
+     "slot": 0,
+     "input": "79102bd139578c1e7bfd1a205cf197842fe7af2b1d4d5b61aeb8596e00539f3d",
+     "output": "55d5ffafcbce33139f7a5c4f44ae6d836dd67cdddc4d19f189df00aef853c5c4",
+     "cached": 61439,
+     "prompt": 1,
+     "n": 64,
+     "pp": 199.895,
+     "decode": 1915.483,
+     "proposed": 72,
+     "accepted": 54
+    }
+   ]
+  },
+  {
+   "group": "cold",
+   "turn": 1,
+   "ms": 100033.41,
+   "rows": [
+    {
+     "slot": 0,
+     "input": "077bbf1f63c60800d7e1430a16f45c83199050133e08bc447f3b488a8b3b19b7",
+     "output": "6ed1410910cd5ac03b867ca6895b17ba3e1fb50892f49d9344b401d920c82d30",
+     "cached": 0,
+     "prompt": 61440,
+     "n": 1,
+     "pp": 99765.254,
+     "decode": 0.001,
+     "proposed": 0,
+     "accepted": 0,
+     "top": [
+      [
+       1251,
+       -0.07345084846019745
+      ],
+      [
+       1079,
+       -4.240598678588867
+      ],
+      [
+       6453,
+       -4.728867530822754
+      ],
+      [
+       40,
+       -5.310469627380371
+      ],
+      [
+       1043,
+       -5.318662643432617
+      ],
+      [
+       1488,
+       -5.342931747436523
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "group": "resume",
+   "turn": 1,
+   "ms": 2155.511,
+   "rows": [
+    {
+     "slot": 0,
+     "input": "077bbf1f63c60800d7e1430a16f45c83199050133e08bc447f3b488a8b3b19b7",
+     "output": "55d5ffafcbce33139f7a5c4f44ae6d836dd67cdddc4d19f189df00aef853c5c4",
+     "cached": 61439,
+     "prompt": 1,
+     "n": 64,
+     "pp": 192.8,
+     "decode": 1921.086,
+     "proposed": 64,
+     "accepted": 55
+    }
+   ]
+  },
+  {
+   "group": "cold",
+   "turn": 2,
+   "ms": 97539.396,
+   "rows": [
+    {
+     "slot": 0,
+     "input": "015ecd4845178ab80580fece90345cb8790f7d74b427d289d7f3863a46a3642b",
+     "output": "6ed1410910cd5ac03b867ca6895b17ba3e1fb50892f49d9344b401d920c82d30",
+     "cached": 0,
+     "prompt": 61440,
+     "n": 1,
+     "pp": 97312.131,
+     "decode": 0.001,
+     "proposed": 0,
+     "accepted": 0,
+     "top": [
+      [
+       1251,
+       -0.06559358537197113
+      ],
+      [
+       1079,
+       -4.137774467468262
+      ],
+      [
+       6453,
+       -5.162078857421875
+      ],
+      [
+       1488,
+       -5.2195329666137695
+      ],
+      [
+       40,
+       -5.396788597106934
+      ],
+      [
+       1043,
+       -5.479982376098633
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "group": "resume",
+   "turn": 2,
+   "ms": 1960.673,
+   "rows": [
+    {
+     "slot": 0,
+     "input": "015ecd4845178ab80580fece90345cb8790f7d74b427d289d7f3863a46a3642b",
+     "output": "55d5ffafcbce33139f7a5c4f44ae6d836dd67cdddc4d19f189df00aef853c5c4",
+     "cached": 61439,
+     "prompt": 1,
+     "n": 64,
+     "pp": 193.359,
+     "decode": 1745.178,
+     "proposed": 68,
+     "accepted": 54
+    }
+   ]
+  }
+ ],
+ "complete": true,
+ "active": [
+  1
+ ],
+ "gpu_process": {
+  "samples": 406,
+  "first": {
+   "shared_bytes": 16317423616,
+   "dedicated_bytes": 0,
+   "committed_bytes": 16317423616
+  },
+  "peak": {
+   "shared_bytes": 16797323264,
+   "dedicated_bytes": 0,
+   "committed_bytes": 16797323264
+  },
+  "interval_s": 1
+ },
+ "min_free_mib": 1201,
+ "ready_s": 20.712,
+ "ctx": 65536,
+ "connect_retries": 1,
+ "connect_retry_ms": 1014.833,
+ "startup_connect_retries": 1,
+ "startup_connect_retry_ms": 1014.833,
+ "dispatch": {
+  "compact_prefill": true,
+  "mixed_graphs": 0,
+  "deferred_batches": 456,
+  "deferred_tokens": 233472,
+  "deferred_by_slot": {
+   "0": 233472
+  },
+  "batch_attention": 1,
+  "batch_gemm": [
+   "b390_cmi8_16",
+   "b390_q3k_cmi8_16"
+  ],
+  "idle_cache": {
+   "saves": 3,
+   "restores": 0,
+   "retained": 0
+  },
+  "prompt_cache": {
+   "prompts_at_peak": 3,
+   "peak_mib": 960.139,
+   "limit_mib": 1024.0
+  },
+  "cache_evictions": 0
+ }
+}
