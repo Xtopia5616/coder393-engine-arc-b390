@@ -3,12 +3,27 @@ from concurrent.futures import ThreadPoolExecutor
 import json
 import threading
 from urllib.error import HTTPError
-from urllib.request import ProxyHandler, Request, build_opener
+from urllib.parse import urlsplit
+from urllib.request import (HTTPDefaultErrorHandler, HTTPErrorProcessor, HTTPHandler,
+                            OpenerDirector, ProxyHandler, Request, UnknownHandler, build_opener)
 from scripts.compare import check, digest
 
 
+def local_opener():
+    """Construct only the handlers used by the engine's loopback HTTP probes."""
+    # build_opener constructs an HTTPS handler even for an ordinary loopback
+    # POST. Loading the trust store for every call skews time and batch order.
+    # Keep standard HTTP error processing, with no proxy or redirect handler.
+    client = OpenerDirector()
+    for handler in (UnknownHandler(), HTTPHandler(), HTTPDefaultErrorHandler(), HTTPErrorProcessor()):
+        client.add_handler(handler)
+    return client
+
+
 def post(base, path, payload):
-    client = build_opener(ProxyHandler({}))
+    url = urlsplit(base)
+    local = url.scheme == "http" and url.hostname == "127.0.0.1"
+    client = local_opener() if local else build_opener(ProxyHandler({}))
     data = json.dumps(payload, ensure_ascii=False).encode()
     req = Request(base+path, data=data, headers={"Content-Type":"application/json"})
     with client.open(req,timeout=300) as response:
