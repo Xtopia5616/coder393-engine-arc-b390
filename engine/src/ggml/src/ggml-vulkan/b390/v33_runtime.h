@@ -37,6 +37,7 @@ struct pipes_t {
     vk_pipeline q3k_batch_32;
     vk_pipeline q3k_cmf_16, q3k_cmf_32, q3k_cmf_64;
     vk_pipeline q4k_cmf_16, q4k_cmf_32, q4k_cmf_64;
+    vk_pipeline q4k_batch_32;
     vk_pipeline q5k_cmi8_16, q5k_cmi8_32, q5k_cmi8_64;
     vk_pipeline q6k_v2[8];  // 1..7
     vk_pipeline q6k_cmf_16, q6k_cmf_32;
@@ -145,6 +146,9 @@ static pipes_t & get_pipes(vk_device &dev) {
     up->q3k_cmf_64   = mk(dev, "v33_q3k_cmf_64",   spv_q3k_cmf_64x64,   sizeof(spv_q3k_cmf_64x64),   4);
     up->q4k_cmf_16   = mk(dev, "v33_q4k_cmf_16",   spv_q4k_cmf_64x16,   sizeof(spv_q4k_cmf_64x16),   4);
     up->q4k_cmf_32   = mk(dev, "v33_q4k_cmf_32",   spv_q4k_cmf_64x32,   sizeof(spv_q4k_cmf_64x32),   4);
+    if (up->batch_gemm) {
+        up->q4k_batch_32 = mk(dev, "b390_q4k_cmf_64x32", spv_b390_q4k_cmf_64x32, sizeof(spv_b390_q4k_cmf_64x32), 4);
+    }
     up->q4k_cmf_64   = mk(dev, "v33_q4k_cmf_64",   spv_q4k_cmf_128x64,  sizeof(spv_q4k_cmf_128x64),  4);
     up->q5k_cmi8_16  = mk(dev, "v33_q5k_cmi8_16",  spv_q5k_cmi8_64x16,  sizeof(spv_q5k_cmi8_64x16),  4);
     up->q5k_cmi8_32  = mk(dev, "v33_q5k_cmi8_32",  spv_q5k_cmi8_64x32,  sizeof(spv_q5k_cmi8_64x32),  4);
@@ -431,7 +435,15 @@ static bool dispatch_kq(ggml_backend_vk_context *ctx, vk_context &subctx,
     } else if (t == GGML_TYPE_Q4_K) {
         if (q4k_vec7) { p = ps.q4k_dp4av_7; gx = M / 4u; }
         else if (N <= 16) { p = ps.q4k_cmf_16; gx = M / 64u; }
-        else if (N <= 32) { p = ps.q4k_cmf_32; gx = M / 64u; }
+        else if (N <= 32 && ps.q4k_batch_32 &&
+                 ((M == 4096 && K == 6656) || (M == 6656 && (K == 19968 || K == 4096)))) {
+            p = ps.q4k_batch_32;
+            gx = M / 64u;
+            static std::atomic_flag seen = ATOMIC_FLAG_INIT;
+            if (!seen.test_and_set(std::memory_order_relaxed)) {
+                GGML_LOG_INFO("B390 batch GEMM %s n=%u\n", p->name.c_str(), N);
+            }
+        } else if (N <= 32) { p = ps.q4k_cmf_32; gx = M / 64u; }
         else { p = ps.q4k_cmf_64; gx = M / 128u; }
     } else { // Q5_K
         if (N <= 16) { p = ps.q5k_cmi8_16; gx = M / 64u; }

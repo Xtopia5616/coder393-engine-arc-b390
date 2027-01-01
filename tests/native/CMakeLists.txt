@@ -1,6 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 project(coder393_policy_tests LANGUAGES CXX)
 enable_testing()
+add_subdirectory(queue)
 find_package(Python3 3.10 REQUIRED COMPONENTS Interpreter)
 if(MSVC)
   add_compile_options(/utf-8)
@@ -52,11 +53,11 @@ target_compile_features(test_reuse PRIVATE cxx_std_17)
 target_include_directories(test_reuse PRIVATE "${CMAKE_CURRENT_BINARY_DIR}" "${COMMON}" "${ENGINE}/tools/server")
 
 foreach(test IN ITEMS
-    line_start disabled seven_tokens numeric_probe latin_probe early_control
+    shared_feedback line_start disabled seven_tokens numeric_probe latin_probe early_control
     early_break late_break long_reuse sampled wide_denied conflicting
     tied_matches limited_suffix invalid_control code_path recovery short_accept
-    stale_position backoff reset multi_isolation parallel_profile parallel_width donor_restore donor_split full_window
-    checkpoint_resume checkpoint_coverage checkpoint_cycles snapshot_boundary compact_tail keep_system
+    stale_position backoff reset multi_isolation parallel_profile parallel_width draft_tail donor_restore donor_split full_window
+    checkpoint_resume checkpoint_coverage checkpoint_cycles snapshot_boundary compact_tail short_window recent_prompt queued_length keep_system
     mixed_copy mixed_short mixed_miss mixed_denied mixed_sample mixed_reject
     sibling_cache checkpoint_coalesce)
   add_test(NAME reuse_${test} COMMAND test_reuse "${test}")

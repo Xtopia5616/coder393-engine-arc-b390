@@ -41,9 +41,15 @@ void main() {
     [[unroll]] for (uint i = 0u; i < cms_r * cms_c; ++i)
         sums[i] = coopmat<ACC_T, gl_ScopeSubgroup, TM, TN, gl_MatrixUseAccumulator>(ACC_T(0.0));
 
+#ifdef B390_SUBBLOCKS
+    for (uint ib_k = 0u; ib_k < nb_k; ++ib_k) {
+        [[unroll]] for (uint g = 0u; g < 4u; ++g) {
+        uint ch = 4u * ib_k + g;
+#else
     for (uint ch = 0u; ch < TOTAL_CHUNKS; ++ch) {
         uint ib_k = ch >> 2;
         uint g = ch & 3u;
+#endif
 
         [[unroll]] for (uint ai = 0u; ai < A_ITERS; ++ai) {
             uint idx = ai * WG_SIZE + tid;
@@ -95,6 +101,9 @@ void main() {
             }
         }
         barrier();
+#ifdef B390_SUBBLOCKS
+        }
+#endif
     }
 
     [[unroll]] for (uint r = 0u; r < cms_r; ++r) {

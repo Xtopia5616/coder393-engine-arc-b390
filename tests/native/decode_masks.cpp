@@ -12,7 +12,7 @@
 #include <vector>
 
 namespace {
-constexpr uint32_t queries = 16, capacity = 32768, splits_max = 12;
+constexpr uint32_t queries = 32, capacity = 131072, splits_max = 12;
 constexpr uint32_t heads = 2, gqa = 16, qheads = heads*gqa, dim = 128, stride = 36;
 constexpr uint32_t parts = queries*qheads*splits_max, tile = 128;
 
@@ -32,6 +32,12 @@ struct shape {
 // One hidden element in a full tile, one live element in an empty tile,
 // alternating slots, a short last group of queries and a partial key tile.
 bool visible(shape s, uint32_t q, uint32_t k) {
+    if (s.kv > 32768) {
+        if (q == 0) return k == s.kv-1;
+        if (q == 1) return false;
+        if (q == 2) return k != s.kv-7;
+        return (k/128 + q)%4 == 0 || k == s.kv-11;
+    }
     if (s.nq == 1) return k != 1273 && k != 6;
     if (s.nq == 7) {
         if (q == 2) return k == 2637;
@@ -131,11 +137,11 @@ void verify(const fixture & f, shape s) {
 // permutation. In a separate run change every key and value of just one
 // history while keeping its positions fixed. Nonuniform logits exercise the
 // online softmax, including splits with no keys for the query being checked.
-constexpr uint32_t rows = 2304, histories = 4, per_slot = 3, nq = histories*per_slot;
+constexpr uint32_t histories = 4, per_slot = 3, nq = histories*per_slot;
 constexpr uint32_t starts[] = {0, 512, 1035, 1569, 2114};
 
-uint32_t logical(uint32_t k, bool scatter) {
-    // The first history stays in place. 19 is coprime to the remaining 1792.
+uint32_t logical(uint32_t k, bool scatter, uint32_t rows) {
+    // The first history stays in place. 19 is coprime to each remaining span.
     return scatter && k >= 512 ? 512 + (k-512)*19 % (rows-512) : k;
 }
 
@@ -151,19 +157,19 @@ int value_at(uint32_t k, uint32_t h, uint32_t d) {
     return int(((k+1)*(d+17) + h*3u + k/13u + d/7u) % 15u) - 7;
 }
 
-void prepare_layout(fixture & f, bool scatter, bool edit) {
+void prepare_layout(fixture & f, bool scatter, bool edit, uint32_t rows) {
     for (uint32_t q = 0; q < nq; ++q) {
         for (uint32_t h = 0; h < qheads; ++h) {
             std::fill_n(f.q[q][h], dim, 0.125f*polarity(q+h));
         }
         const uint32_t slot = q/per_slot;
         for (uint32_t k = 0; k < rows; ++k) {
-            const uint32_t j = logical(k, scatter);
+            const uint32_t j = logical(k, scatter, rows);
             f.mask[q][k] = (j >= starts[slot] && j < starts[slot+1] - (per_slot-1-q%per_slot)) ? 0 : 0xfc00;
         }
     }
     for (uint32_t k = 0; k < rows; ++k) {
-        const uint32_t j = source(logical(k, scatter), edit);
+        const uint32_t j = source(logical(k, scatter, rows), edit);
         for (uint32_t h = 0; h < heads; ++h) {
             for (uint32_t b = 0; b < dim/32; ++b) {
                 const int sign = polarity(j+h+b);
@@ -221,7 +227,19 @@ output check_layout(const fixture & f, bool edit) {
     return result;
 }
 
-void relocate(b390_test::kernel & kernel, fixture & f) {
+// Keep unwritten elements and empty tiles in the comparison. The two
+// shaders change the representation of inputs, not the order of arithmetic.
+void paired(b390_test::kernel & reference, b390_test::kernel & selected,
+            fixture & f, uint32_t (&pc)[16], uint32_t splits, uint32_t groups) {
+    auto original = std::make_unique<fixture>(f);
+    reference.run(*original, pc, heads, splits, groups);
+    selected.run(f, pc, heads, splits, groups);
+    if (std::memcmp(f.out, original->out, sizeof(f.out)) || std::memcmp(f.ml, original->ml, sizeof(f.ml))) {
+        throw std::runtime_error("Parallel attention changed partials or their padding");
+    }
+}
+
+void relocate(b390_test::kernel & kernel, b390_test::kernel & selected, fixture & f, uint32_t rows) {
     uint32_t pc[] = {nq, rows, qheads, heads, gqa, qheads*dim/4, dim/4, capacity,
                      heads*stride, stride, heads*stride, stride, 0, 2, 10, 0};
     const float scale = 0.125f;
@@ -230,8 +248,8 @@ void relocate(b390_test::kernel & kernel, fixture & f) {
     for (bool scatter : {false, true}) {
         output before;
         for (bool edit : {false, true}) {
-            prepare_layout(f, scatter, edit);
-            kernel.run(f, pc, heads, 10, (nq+7)/8);
+            prepare_layout(f, scatter, edit, rows);
+            paired(kernel, selected, f, pc, 10, (nq+7)/8);
             auto values = check_layout(f, edit);
             if (!edit) {
                 before = std::move(values);
@@ -260,22 +278,84 @@ void relocate(b390_test::kernel & kernel, fixture & f) {
     }
 }
 
+// Arbitrary finite inputs make differences in online softmax and rounding
+// visible even if both kernels preserved the same number of keys.
+void irregular(b390_test::kernel & kernel, b390_test::kernel & selected, fixture & f) {
+    uint32_t state = 173;
+    auto sample = [&]() {
+        state = state * 1664525u + 1013904223u;
+        return state >> 16u;
+    };
+    for (shape s : {shape{4,8448,12}, shape{28,98560,12}, shape{17,98816,12},
+                    shape{14,65536,12}, shape{7,32831,12}, shape{3,131072,12}}) {
+        std::printf("finite inputs, q=%u kv=%u\n", s.nq, s.kv);
+        std::memset(&f, 0, sizeof(f));
+        for (uint32_t i = 0; i < s.nq; ++i) {
+            for (auto & head : f.q[i]) {
+                for (auto & value : head) value = (int(sample()) - 32768) * 0.000013f;
+            }
+            const uint32_t start = (4*i/s.nq) * (s.kv/4-64);
+            const uint32_t end = start + s.kv/4 - 56 + i;
+            for (uint32_t j = 0; j < s.kv; ++j) {
+                f.mask[i][j] = j >= start && j < end && j % 1607 != 49 ? 0 : 0xfc00;
+            }
+        }
+        for (uint32_t j = 0; j < s.kv; ++j) {
+            for (auto data : {f.k, f.v}) {
+                for (auto & head : data[j]) {
+                    for (auto & block : head) {
+                        const auto magnitude = 0x1c00 + sample() % 0x1800;
+                        block[0] = uint16_t(magnitude | (sample() & 0x8000));
+                        for (int i = 1; i < 9; ++i) block[i] = uint16_t(sample());
+                    }
+                }
+            }
+        }
+        uint32_t pc[] = {s.nq, s.kv, qheads, heads, gqa, qheads*dim/4, dim/4, capacity,
+                         heads*stride, stride, heads*stride, stride, 0, 2, s.splits, 0};
+        const float scale = 0.08838835f;
+        std::memcpy(&pc[12], &scale, sizeof(scale));
+        paired(kernel, selected, f, pc, s.splits, (s.nq+7)/8);
+    }
+}
+
 void exercise(vk::PhysicalDevice gpu) {
     auto f = std::make_unique<fixture>();
 #define FIELD(member) {offsetof(fixture, member), sizeof(f->member)}
     b390_test::kernel kernel(gpu, sizeof(*f), {FIELD(q), FIELD(k), FIELD(v), FIELD(mask), FIELD(out), FIELD(ml)},
                              spv_v50_fa_dec_i8qk_t128, true);
+    b390_test::kernel selected(gpu, sizeof(*f), {FIELD(q), FIELD(k), FIELD(v), FIELD(mask), FIELD(out), FIELD(ml)},
+                               spv_b390_fa_dec_i8qk_t128, true);
 #undef FIELD
-    for (shape s : {shape{1,4096,10}, shape{7,8195,12}, shape{9,16384,12}, shape{16,32768,12}}) {
+    for (shape s : {shape{1,4095,10}, shape{1,4096,10}, shape{7,8195,12}, shape{9,16384,12}, shape{16,32768,12},
+                    shape{17,49151,12}, shape{32,49152,12}, shape{14,49153,12},
+                    // Exactly 96 tiles per split, then force the shader fallback.
+                    shape{7,122880,10}, shape{7,122881,10}, shape{28,65536,12},
+                    shape{8,131071,12}, shape{3,131072,12}}) {
         prepare(*f, s);
         uint32_t pc[] = {s.nq, s.kv, qheads, heads, gqa, qheads*dim/4, dim/4, capacity,
                          heads*stride, stride, heads*stride, stride, 0, 2, s.splits, 0};
         const float scale = 0.125f;
         std::memcpy(&pc[12], &scale, sizeof(scale));
-        kernel.run(*f, pc, heads, s.splits, (s.nq+7)/8);
+        paired(kernel, selected, *f, pc, s.splits, (s.nq+7)/8);
         verify(*f, s);
+        if (s.nq == 9) {
+            // Force fallback on a nonzero bias inside an otherwise
+            // uniform row and on a visible key inside a hidden row.
+            f->mask[8][92] = 0xb400;  // -0.25
+            f->mask[8][99] = 0x8000;  // -0
+            f->mask[0][3071] = 0x3800; // 0.5
+            f->mask[0][3069] = 0xfbff; // finite, very negative
+            paired(kernel, selected, *f, pc, s.splits, (s.nq+7)/8);
+        }
     }
-    relocate(kernel, *f);
+    irregular(kernel, selected, *f);
+    // Repeat the same peer edit below the mask threshold, at the
+    // threshold, and filling every one of the 96 plan entries per split.
+    for (uint32_t rows : {2304u, 4096u, 122880u}) {
+        std::printf("relocate KV=%u\n", rows);
+        relocate(kernel, selected, *f, rows);
+    }
 }
 } // namespace
 

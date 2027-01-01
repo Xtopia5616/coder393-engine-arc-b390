@@ -138,6 +138,7 @@ struct pipes_t {
     vk_pipeline v49_fa_dec_i8qk_t128;
     // V5.0
     vk_pipeline v50_fa_pf_p1_w256_db, v50_fa_pf_p2_w256_db_fwht64_pk, v50_fa_dec_i8qk_t128;
+    vk_pipeline b390_fa_dec_i8qk_t128;
     vk_pipeline v50_rms_add_rms_pk_fq, v50_rms_add_rms_f16x_w128_pk;
     vk_pipeline v50_q3k_pk_r4c1_pf2_f16x, v50_q4k_pk_r4c1_pf2_f16x, v50_q5k_pk_r4c1_pf2_f16x;
     dec_set_t dec5, dec7, dec8, dec11, dec16;
@@ -409,6 +410,12 @@ static pipes_t & get_pipes(vk_device &dev) {
     }
     if (f_v50_fa_dec() > 0) {
         up->v50_fa_dec_i8qk_t128           = mk_pc(dev, "v50_fa_dec_i8qk_t128",           spv_v50_fa_dec_i8qk_t128,           sizeof(spv_v50_fa_dec_i8qk_t128),           6, sizeof(fa_pc_t));
+        const int slots = env_i("CODER_B390_PARALLEL", 0);
+        if ((slots == 2 || slots == 4) && env_i("CODER_B390_PREFILL_ROWS") == 1 &&
+            !getenv("CODER_B390_NO_BATCH_ATTN")) {
+            up->b390_fa_dec_i8qk_t128 = mk_pc(dev, "b390_fa_dec_i8qk_t128", spv_b390_fa_dec_i8qk_t128,
+                                               sizeof(spv_b390_fa_dec_i8qk_t128), 6, sizeof(fa_pc_t));
+        }
     }
     if (f_v50_rms_opt() > 0) {
         up->v50_rms_add_rms_pk_fq          = mk6(dev, "v50_rms_add_rms_pk_fq",            spv_v50_rms_add_rms_pk_fq,          sizeof(spv_v50_rms_add_rms_pk_fq),          6);
@@ -1081,6 +1088,15 @@ static bool try_fa_dec_split_cg(ggml_backend_vk_context *ctx, vk_context &subctx
                      : use_v47_fa ? ((f_v47_fa_skip_pv() > 0) ? ps.v47_fa_dec_vmag_skip16_t128 : ps.v47_fa_dec_vmag_t128)
                      : use_v46 ? ((v46_fd >= 2) ? ps.v46_fa_dec_f32_t128 : ps.v46_fa_dec_f16c_t128)
                      : use_v44d ? ps.v44d_fa_dec_fp16_t128 : ps.fa_dec_split_q4;
+    // Avoid the extra classification work where the per-split plan cannot be used.
+    if (disjoint && !kv8 && use_v50_fa && KV >= 4096u && KV <= 96u * 128u * n_splits &&
+        ps.b390_fa_dec_i8qk_t128) {
+        pfad = ps.b390_fa_dec_i8qk_t128;
+        static std::atomic_flag seen = ATOMIC_FLAG_INIT;
+        if (!seen.test_and_set(std::memory_order_relaxed)) {
+            GGML_LOG_INFO("B390 batch attention n=%u kv=%u\n", N_q, KV);
+        }
+    }
     ggml_pipeline_request_descriptor_sets(ctx, pfad, 1);
     ggml_vk_dispatch_pipeline(ctx, subctx, pfad, { d_Q, d_K, d_V, d_M, d_OP, d_ML }, pc, use_v47_fa ? std::array<uint32_t, 3>{ H_kv, n_splits, gz } : std::array<uint32_t, 3>{ n_splits, H_kv, gz });
     ggml_vk_sync_buffers(ctx, subctx);

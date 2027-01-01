@@ -87,6 +87,35 @@ inline bool keep_system(int system, int ubatch, int64_t incoming, int64_t count,
            checkpoint_past(2048, system, true, count, first, last) == system;
 }
 
+// The caller still has to compare all tokens and verify the resident slot.
+// Avoid replaying an unchanged four-slot prompt: small position changes
+// altered repeated replies and regressed longer generation in those trials.
+inline bool queued_length(int slots, int cached, int requested, int ctx, bool replay) {
+    return (slots == 2 || slots == 4) && cached > 0 && requested < ctx &&
+           (requested > cached || (replay && slots == 2 && requested == cached));
+}
+
+// t_last_used is measured at release, in ggml_time_us() units. A user on a
+// server that has always been single-client must not pay a batching delay.
+inline bool recent_prompt(int tokens, int64_t released, int64_t now) {
+    return tokens > 0 && released >= 0 && released <= now && now - released <= 2000000;
+}
+
+// Match the full token prefix separately. Filtering by length first avoids
+// a scan on cold reads, repeated queries and unrelated long prompts.
+inline bool short_append(int cached, int length) {
+    return cached > 0 && length > cached && length - cached <= 64;
+}
+
+// Require the cached prefix, the whole continuation and the reply budget
+// to fit before either model slides. A configurable limit may narrow the
+// measured range. Ignore larger limits here, including those for long chat.
+inline bool short_window(int swa, int cached, int suffix, int limit, int output) {
+    return swa == 2048 && cached >= 512 && cached < swa &&
+           suffix >= 5 && suffix <= std::min(24, limit) && output > 0 &&
+           output <= swa - cached - suffix;
+}
+
 // Fold a short continuation into one prefill only if the whole suffix fits
 // in this microbatch. Keep donor, system and user boundaries intact.
 inline bool compact_tail(int split, int user, int system, int start, int suffix,
@@ -128,6 +157,19 @@ inline void thin_checkpoints(Checkpoints & points, int system, int user) {
             kept = it++;
         }
     }
+}
+
+// The DFlash model can propose a full six-token block even when the
+// target can accept only a suffix. Reserve room for a sampled token,
+// six candidates and context bookkeeping. Never widen the first block.
+// Before the final block, require at least one accepted draft token and
+// enough progress for a sampled token plus a verified speculative round.
+inline bool can_pad_draft(int threshold, int total, int left, int budget, int policy_cap, int room,
+                          int64_t proposed, int64_t accepted) {
+    return total >= 8 && left <= total - 3 && threshold >= 2 && threshold <= 6 &&
+           left >= threshold && left <= 6 &&
+           budget == left - 1 && policy_cap == 6 && room >= 9 &&
+           accepted > 0 && proposed >= accepted;
 }
 
 // The selector convolution and the lattice reshape both need rectangular

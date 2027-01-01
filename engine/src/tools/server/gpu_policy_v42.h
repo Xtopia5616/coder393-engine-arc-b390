@@ -6,6 +6,7 @@
 namespace b390 {
 struct gpu_policy_v42 : policy {
     bool gpu = false;
+    bool shared_verify = false, shared_window = false;
     static int env_cap() {
         static const int v = []() { const char *e = std::getenv("CODER_V42_CAP"); return e ? std::atoi(e) : 0; }();
         return v;
@@ -21,6 +22,7 @@ struct gpu_policy_v42 : policy {
     }
     void begin(int depth) {
         policy::begin(depth);
+        shared_verify = shared_window = false;
         if (gpu) {
             const int mc = bucket_max_cap();
             const int ic = (bucket >= 1 && env_init_cap() > 0) ? env_init_cap() : mc;
@@ -40,6 +42,7 @@ struct gpu_policy_v42 : policy {
         if (!gpu) return policy::record(selected, committed, us);
         if (selected != cap || committed <= 0 || us <= 0) return;
         if (!cap) return policy::record(selected, committed, us);
+        shared_window = shared_verify && (rounds == 0 || shared_window);
         ++rounds;
         elapsed += us;
         tokens += committed;
@@ -48,7 +51,11 @@ struct gpu_policy_v42 : policy {
         const double unit = double(elapsed) / tokens;
         const int mc = bucket_max_cap();
         if (cap >= 6) {
-            if (tokens < 2 * rounds || unit > 1.05 * baseline()) cap = 4;
+            // A busy batch includes the time spent on the other slots.
+            // Do not compare six fully shared rounds against a private
+            // one-token latency. Still shrink on poor acceptance.
+            const bool shared_six = shared_window && cap == 6;
+            if (tokens < 2 * rounds || (!shared_six && unit > 1.05 * baseline())) cap = 4;
             losses = 0;
         } else {
             losses = unit > 1.05 * baseline() ? losses + 1 : 0;

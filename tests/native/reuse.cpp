@@ -1,6 +1,9 @@
 // Exercise the compiled reuse policy against a deterministic token stream.
 #include "auto_policy.h"
 #include "parallel.h"
+#include "b390-policy.h"
+#include "gpu_policy_v42.h"
+#include "adaptive54.h"
 #include <cstdio>
 #include <list>
 #include <cstdlib>
@@ -134,6 +137,50 @@ static void run(const std::string & name) {
         REQUIRE(!at_snapshot(9496, 7448, 9494, 9496, 7448, 9494));
         REQUIRE(!at_snapshot(9496, -1, 9495, 9496, -1, 9495));
         REQUIRE(!at_snapshot(0, -1, -1, 0, -1, -1));
+    } else if (name == "queued_length") {
+        for (int n : {1, 2, 3, 4, 8}) {
+            for (bool replay : {false, true}) {
+                for (int cached : {0, 1, 512, 4096, 16384, 32767, 32768}) {
+                    for (int delta : {-1, 0, 1, 64}) {
+                        const int length = cached + delta;
+                        const bool repeat = n == 2 && replay && delta == 0;
+                        const bool append = (n == 2 || n == 4) && delta > 0;
+                        const bool valid = cached > 0 && length < 32768;
+                        REQUIRE(b390::queued_length(n, cached, length, 32768, replay) ==
+                                (valid && (append || repeat)));
+                    }
+                }
+            }
+        }
+    } else if (name == "recent_prompt") {
+        for (int64_t now : {4000000LL, 10000000000LL}) {
+            REQUIRE(!b390::recent_prompt(512, -1, now));
+            REQUIRE(!b390::recent_prompt(0, now, now));
+            REQUIRE(!b390::recent_prompt(4096, now+1, now));
+            REQUIRE(b390::recent_prompt(512, now, now));
+            REQUIRE(b390::recent_prompt(4096, now-2000000, now));
+            REQUIRE(!b390::recent_prompt(128, now-2000001, now));
+        }
+        for (int length : {0, 1, 64, 65, 512, 4096, 65536}) {
+            for (int diff = -64; diff <= 128; ++diff) {
+                REQUIRE(b390::short_append(length, length+diff) == (length > 0 && diff > 0 && diff <= 64));
+            }
+        }
+    } else if (name == "short_window") {
+        using b390::short_window;
+        for (int history : {0, 511, 512, 513, 2023, 2024, 2041, 2042, 2043, 2048, 100000}) {
+            for (int suffix = 0; suffix <= 26; ++suffix) {
+                for (int budget : {-1, 0, 1, 2, 32, 64, 1024, 2048}) {
+                    const bool fits = history >= 512 && suffix >= 5 && suffix <= 24 &&
+                                      budget > 0 && history + suffix + budget <= 2048;
+                    REQUIRE(short_window(2048, history, suffix, 24, budget) == fits);
+                    REQUIRE(short_window(2048, history, suffix, 63, budget) == fits);
+                    REQUIRE(short_window(2048, history, suffix, 10, budget) == (fits && suffix <= 10));
+                    REQUIRE(!short_window(4096, history, suffix, 24, budget));
+                    REQUIRE(!short_window(0, history, suffix, 24, budget));
+                }
+            }
+        }
     } else if (name == "compact_tail") {
         using b390::compact_tail;
         REQUIRE(compact_tail(-1, -1, -1, 8192, 24, 0, 2048, 512));
@@ -242,6 +289,57 @@ static void run(const std::string & name) {
         REQUIRE(!b390::sibling_checkpoint(9500, 8987, 512));
         REQUIRE(!b390::sibling_checkpoint(9500, 9501, 512));
         REQUIRE(!b390::sibling_checkpoint(9500, 0, 512));
+    } else if (name == "shared_feedback") {
+        // Six proposals, 15 committed tokens in the window. The reported
+        // duration depends on other live slots, acceptance does not.
+        for (int concurrent = 0; concurrent < 64; ++concurrent) {
+            for (int slow = 0; slow <= 1; ++slow) {
+                b390::gpu_policy_v54 p;
+                p.gpu = true;
+                p.configure(false, 0, 0, 24576);
+                REQUIRE(p.cap == 6);
+                const int committed[] = {2, 4, 3, 1, 3, 2};
+                for (int i = 0; i < 6; ++i) {
+                    p.shared_verify = (concurrent & (1 << i)) != 0;
+                    p.record(6, committed[i], slow ? 467000 : 418000);
+                }
+                REQUIRE(p.cap == (!slow || concurrent == 63 ? 6 : 4));
+                REQUIRE(p.rounds == 0);
+                p.configure(false, 0, 0, 24576);
+                REQUIRE(!p.shared_window && !p.shared_verify);
+                for (int i = 0; i < 6; ++i) {
+                    p.shared_verify = true;
+                    p.record(6, i == 0 ? 1 : 2, 60000);
+                }
+                REQUIRE(p.cap == 4);
+            }
+        }
+        b390::gpu_policy_v54 p;
+        p.gpu = true;
+        p.configure(false, 0, 0, 512);
+        for (int i = 0; i < 12; ++i) {
+            p.shared_verify = i < 6;
+            p.record(6, 2, 340000);
+            if (i == 5) REQUIRE(p.cap == 6);
+        }
+        REQUIRE(p.cap == 4);
+    } else if (name == "draft_tail") {
+        for (int threshold : {0, 1, 2, 3, 4, 5, 6, 7}) {
+            for (int left = 0; left <= 16; ++left) {
+                const bool can = threshold >= 2 && threshold <= left && left <= 6;
+                for (int total = -1; total <= 16; ++total) {
+                    REQUIRE(!b390::can_pad_draft(threshold, total, left, left-1, 6, 9, 0, 0));
+                    REQUIRE(!b390::can_pad_draft(threshold, total, left, left-1, 6, 9, 6, 0));
+                    REQUIRE(b390::can_pad_draft(threshold, total, left, left-1, 6, 9, 6, 3) ==
+                            (can && total >= 8 && left <= total-3));
+                }
+                REQUIRE(!b390::can_pad_draft(threshold, 32, left, left-1, 6, 8, 6, 3));
+                REQUIRE(!b390::can_pad_draft(threshold, 32, left, left, 6, 9, 6, 3));
+                REQUIRE(!b390::can_pad_draft(threshold, 32, left, left-1, 4, 9, 6, 3));
+                REQUIRE(!b390::can_pad_draft(threshold, 32, left, left-1, 6, 9, 1, 2));
+                REQUIRE(!b390::can_pad_draft(threshold, 32, left, left-1, 6, 9, -1, -1));
+            }
+        }
     } else if (name == "parallel_width") {
         b390::batch_width w;
         REQUIRE(w.select() == 0);

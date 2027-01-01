@@ -392,16 +392,32 @@ layout(push_constant) uniform PC {
     float scale; uint has_mask, n_splits, q_off;
 } p;
 shared uint s_kv[TILE * 64u];
+#ifdef B390_BATCH_ATTN
+shared uint tile_hint[96];
+#endif
+#ifndef B390_BATCH_ATTN
 shared float16_t s_dk[TILE * 4u];
+#endif
 uint pack_nib4_lo(uint raw) {
+#ifdef B390_BATCH_ATTN
+    // Each byte stays in [120,135]. Flip its sign bit for signed Q4_0.
+    return ((raw & 0x0f0f0f0fu) + 0x78787878u) ^ 0x80808080u;
+#else
     int a=int(raw&15u)-8, b=int((raw>>8u)&15u)-8, c=int((raw>>16u)&15u)-8, d=int((raw>>24u)&15u)-8;
     return (uint(a)&255u)|((uint(b)&255u)<<8)|((uint(c)&255u)<<16)|((uint(d)&255u)<<24);
+#endif
 }
 void unpack_k_i8(uint w[9], uint t, uint pr, bool valid) {
     uint base = t * KSTR_U32 + pr * 16u;
     if (valid) {
+#ifdef B390_BATCH_ATTN
+        // The INT8 key tile occupies only the lower half of s_kv.
+        // All reads finish at the existing barrier before FP16 values overwrite it.
+        s_kv[TILE * KSTR_U32 + t * 2u + pr] = (w[0] & 0xffffu) | (w[4] & 0xffff0000u);
+#else
         s_dk[t * 4u + pr * 2u + 0u] = unpackFloat2x16(w[0]).x;
         s_dk[t * 4u + pr * 2u + 1u] = unpackFloat2x16(w[4] >> 16u).x;
+#endif
         [[unroll]] for (uint j = 0u; j < 4u; ++j) {
             uint r0 = (w[j] >> 16u) | (w[j + 1u] << 16u), r1 = w[5u + j];
             s_kv[base + j]      = pack_nib4_lo(r0);
@@ -410,8 +426,12 @@ void unpack_k_i8(uint w[9], uint t, uint pr, bool valid) {
             s_kv[base + 12u + j] = pack_nib4_lo(r1 >> 4u);
         }
     } else {
+#ifdef B390_BATCH_ATTN
+        s_kv[TILE * KSTR_U32 + t * 2u + pr] = 0u;
+#else
         s_dk[t * 4u + pr * 2u + 0u] = float16_t(0.0);
         s_dk[t * 4u + pr * 2u + 1u] = float16_t(0.0);
+#endif
         [[unroll]] for (uint j = 0u; j < 16u; ++j) s_kv[base + j] = 0u;
     }
 }
@@ -458,6 +478,30 @@ void main() {
     uint h_q = h_kv * p.gqa + sg;
     uint n_tiles = (p.KV + TILE - 1u) / TILE, tiles_per = (n_tiles + p.n_splits - 1u) / p.n_splits;
     uint t_beg = split * tiles_per, t_end = min(t_beg + tiles_per, n_tiles);
+#ifdef B390_BATCH_ATTN
+    // One subgroup scans one complete tile. A visibility bit means that
+    // at least one key may be visible in this row. A high bit marks any
+    // nonzero mask entry. Classify only uniformly hidden or zero rows.
+    const bool classify = p.has_mask == 2u && p.KV >= 4096u && tiles_per <= 96u;
+    if (classify) {
+        for (uint t = t_beg + sg; t < t_end; t += NUM_SG) {
+            uint bits = 0u;
+            const uint offset = t * TILE + lane;
+            for (uint i = q_off; i < min(q_off + 8u, p.N_q); ++i) {
+                uint visible = 0u, nonzero = 0u;
+                [[unroll]] for (uint j = 0u; j < TILE; j += 16u) {
+                    uint val = offset + j < p.KV ? uint(mbuf.m[i * p.m_nb1 + offset + j]) : 0xfc00u;
+                    visible |= val ^ 0xfc00u;
+                    nonzero |= val;
+                }
+                uint flags = (visible != 0u ? 1u : 0u) | (nonzero != 0u ? 256u : 0u);
+                bits |= flags << (i - q_off);
+            }
+            bits = subgroupOr(bits);
+            if (lane == 0u) tile_hint[t - t_beg] = bits;
+        }
+    }
+#endif
     float scale_log2 = p.scale * LOG2E;
     uint k_nb1_u32 = p.k_nb1_u16 >> 1u, k_nb2_u32 = p.k_nb2_u16 >> 1u;
     uint v_nb1_u32 = p.v_nb1_u16 >> 1u, v_nb2_u32 = p.v_nb2_u16 >> 1u;
@@ -522,7 +566,11 @@ void main() {
                 coopMatLoad(ck, s_kv, (nt * 16u) * KSTR_U32 + b * 8u, KSTR_U32, gl_CooperativeMatrixLayoutColumnMajor);
                 coopmat<int32_t, gl_ScopeSubgroup, TM, TN, gl_MatrixUseAccumulator> ci = coopmat<int32_t, gl_ScopeSubgroup, TM, TN, gl_MatrixUseAccumulator>(0);
                 ci = coopMatMulAdd(cq[b], ck, ci);
+#ifdef B390_BATCH_ATTN
+                float d = float(unpackFloat2x16(s_kv[TILE * KSTR_U32 + ((dkb + b) >> 1u)])[b & 1u]);
+#else
                 float d = float(s_dk[dkb + b]);
+#endif
                 [[unroll]] for (uint r = 0u; r < 8u; ++r) acc[r] = fma(float(ci[r]), qd[r] * d, acc[r]);
             }
             [[unroll]] for (uint r = 0u; r < 8u; ++r) sv[nt * 8u + r] = acc[r];
@@ -549,6 +597,10 @@ void main() {
         if (tile + 1u < t_end) barrier();
     }
     for (uint tile = t_full_end; tile < t_end; ++tile) {
+#ifdef B390_BATCH_ATTN
+        uint hint = classify ? tile_hint[tile - t_beg] : 0xffffu;
+        if ((hint & 255u) == 0u) continue;
+#endif
         uint kv0 = tile * TILE;
         bool v_valid = (kv0 + kv_pi_c < p.KV);
         uint w_k[9], w_v[9];
@@ -568,13 +620,32 @@ void main() {
                 coopMatLoad(ck, s_kv, (nt * 16u) * KSTR_U32 + b * 8u, KSTR_U32, gl_CooperativeMatrixLayoutColumnMajor);
                 coopmat<int32_t, gl_ScopeSubgroup, TM, TN, gl_MatrixUseAccumulator> ci = coopmat<int32_t, gl_ScopeSubgroup, TM, TN, gl_MatrixUseAccumulator>(0);
                 ci = coopMatMulAdd(cq[b], ck, ci);
+#ifdef B390_BATCH_ATTN
+                float d = float(unpackFloat2x16(s_kv[TILE * KSTR_U32 + ((dkb + b) >> 1u)])[b & 1u]);
+#else
                 float d = float(s_dk[dkb + b]);
+#endif
                 [[unroll]] for (uint r = 0u; r < 8u; ++r) acc[r] = fma(float(ci[r]), qd[r] * d, acc[r]);
             }
             uint kp = kv0 + nt * 16u + lane;
+#ifdef B390_BATCH_ATTN
+            // In a full tile of uniform rows all keys have zero bias or all
+            // are hidden, independently for each row. No mask loads needed.
+            if ((hint & (hint >> 8u) & 255u) == 0u) {
+                [[unroll]] for (uint r = 0u; r < 8u; ++r) {
+                    sv[nt * 8u + r] = (hint & (1u << r)) != 0u ? acc[r] : -1e30;
+                }
+            } else
+#endif
             [[unroll]] for (uint r = 0u; r < 8u; ++r) {
                 uint tok = q_off + r; float mv = -1e30;
+#ifdef B390_BATCH_ATTN
+                const uint flags = (hint >> r) & 0x101u;
+                if (flags == 1u) mv = 0.0;
+                else if (flags == 0x101u && tok < p.N_q && kp < p.KV) mv = (p.has_mask != 0u) ? (unpackHalf2x16(uint(mbuf.m[tok * p.m_nb1 + kp])).x * LOG2E) : 0.0;
+#else
                 if (tok < p.N_q && kp < p.KV) mv = (p.has_mask != 0u) ? (unpackHalf2x16(uint(mbuf.m[tok * p.m_nb1 + kp])).x * LOG2E) : 0.0;
+#endif
                 sv[nt * 8u + r] = (mv > -1e4) ? (acc[r] + mv) : -1e30;
             }
         }
@@ -917,6 +988,7 @@ int main() {
     emit1("spv_v50_fa_pf_p1_w256_db",           V50_FA_PF_P1_W256_DB);
     emit1("spv_v50_fa_pf_p2_w256_db_fwht64_pk", V50_FA_PF_P2_W256_DB_FWHT64_PK);
     emit1("spv_v50_fa_dec_i8qk_t128",           V50_FA_DEC_I8QK_T128);
+    emit1("spv_b390_fa_dec_i8qk_t128",          V50_FA_DEC_I8QK_T128, {{"B390_BATCH_ATTN","1"}});
     emit1("spv_v50_rms_add_rms_pk_fq",          V50_RMS_PK, {{"WG","256u"},{"X_F16","0"}});
     emit1("spv_v50_rms_add_rms_f16x_w128_pk",   V50_RMS_PK, {{"WG","128u"},{"X_F16","1"}});
     emit1("spv_v50_q3k_pk_r4c1_pf2_f16x",       V50_Q3K_F16X, {{"WR","2"},{"WC","32"},{"NR","4"},{"NC","1"}});

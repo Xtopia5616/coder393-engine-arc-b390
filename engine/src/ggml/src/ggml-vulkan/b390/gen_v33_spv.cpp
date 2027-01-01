@@ -268,6 +268,9 @@ void main() {
     // Q4_K: FP16 f32acc XMX (zero Q8_1, beats Q4_K INT8!)
     emit(out, "spv_q4k_cmf_64x16",   comp(hdr_kq + q4k_cmf,  "q4k_cmf_64x16",   {{"BM","64"},{"BN","16"},{"WG_SIZE","128"},{"WM","8"},{"WN","16"}}));
     emit(out, "spv_q4k_cmf_64x32",   comp(hdr_kq + q4k_cmf,  "q4k_cmf_64x32",   {{"BM","64"},{"BN","32"},{"WG_SIZE","128"},{"WM","16"},{"WN","16"}}));
+    emit(out, "spv_b390_q4k_cmf_64x32", comp(hdr_kq + q4k_cmf, "b390_q4k_cmf_64x32", {
+        {"BM","64"},{"BN","32"},{"WG_SIZE","256"},{"WM","8"},{"WN","16"},{"B390_SUBBLOCKS","1"}
+    }));
     emit(out, "spv_q4k_cmf_128x64",  comp(hdr_kq + q4k_cmf,  "q4k_cmf_128x64",  {{"BM","128"},{"BN","64"},{"WG_SIZE","256"},{"WM","32"},{"WN","16"}}));
 
     // Q5_K: INT8 XMX (5.4x faster than stock at N=13!)

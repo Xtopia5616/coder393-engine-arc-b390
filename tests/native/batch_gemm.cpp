@@ -13,7 +13,7 @@ constexpr float poison = -99.75e30f;
 
 // Both quantizations take 110 bytes per 256 weights. IQ3_S is arranged in
 // groups of eight rows. Q3_K keeps the ordinary 110-byte block order.
-template<unsigned M, unsigned K>
+template<unsigned M, unsigned K, bool Q4 = false>
 struct fixture {
     alignas(256) uint32_t a[M * (K/256) * 110/4];
     alignas(256) uint32_t b[(K + K/32 * 4) * MAX_N / 4];
@@ -44,12 +44,36 @@ struct fixture {
     }
 };
 
+// Q4_K takes raw 144-byte blocks and FP16 activations. Generate
+// nonzero scales and minima in the block header. Cover edge values of
+// the packed 6-bit scales as well as pseudorandom values.
+template<unsigned M, unsigned K>
+struct fixture<M, K, true> {
+    alignas(256) uint32_t a[M * (K/256) * 36];
+    alignas(256) uint32_t b[K/2 * MAX_N];
+    alignas(256) float out[M * MAX_N + 64];
+    alignas(256) uint32_t grid[512];
+
+    void fill(unsigned n) {
+        std::mt19937 rng(27098 + n);
+        for (auto & v : a) v = rng();
+        for (size_t i = 0; i < std::size(a); i += 36) {
+            a[i] = 0x24001400U | (rng() & 0x03ff03ffU);
+            if ((i/36) % 8 < 2) {
+                a[i+1] = a[i+2] = a[i+3] = (i/36) % 8 ? UINT32_MAX : 0;
+            }
+        }
+        for (auto & v : b) v = 0x34003400U | (rng() & 0x83ff83ffU);
+        std::fill(std::begin(out), std::end(out), poison);
+    }
+};
+
 // Check every partial tile width, including the first column beyond the
 // previous dispatch path. Compare bits as well as the untouched guard.
-template<unsigned M, unsigned K, size_t R, size_t S>
+template<unsigned M, unsigned K, bool Q4 = false, size_t R, size_t S>
 void verify(vk::PhysicalDevice gpu, const uint32_t (&ref)[R], unsigned rm,
             const uint32_t (&batch)[S], unsigned bm, unsigned start, unsigned last) {
-    using sample = fixture<M, K>;
+    using sample = fixture<M, K, Q4>;
     const auto bindings = {
         field{offsetof(sample, a),    sizeof(sample::a)},
         field{offsetof(sample, b),    sizeof(sample::b)},
@@ -61,7 +85,7 @@ void verify(vk::PhysicalDevice gpu, const uint32_t (&ref)[R], unsigned rm,
     b390_test::kernel stock(gpu, sizeof(f), bindings, ref, true);
     b390_test::kernel selected(gpu, sizeof(f), bindings, batch, true);
     for (unsigned n = start; n <= last; ++n) {
-        const uint32_t pc[16] = {M, n, K, K*n/4u};
+        const uint32_t pc[16] = {M, n, K, Q4 ? 0u : K*n/4u};
         f.fill(n);
         stock.run(f, pc, M/rm, 1, 1);
         const std::vector<float> expected(std::begin(f.out), std::end(f.out));
@@ -87,5 +111,8 @@ int main() {
         verify<19968, 6656>(gpu, spv_cmi8_64x32, 64, spv_b390_cmi8_32x32, 32, 17, 32);
         verify<6656, 19968>(gpu, spv_q3k_cmi8_64x16, 64, spv_b390_q3k_cmi8_64x16, 64, 9, 16);
         verify<6656, 19968>(gpu, spv_q3k_cmi8_128x32, 128, spv_b390_q3k_cmi8_64x32, 64, 17, 32);
+        verify<4096, 6656, true>(gpu, spv_q4k_cmf_64x32, 64, spv_b390_q4k_cmf_64x32, 64, 17, 32);
+        verify<6656, 19968, true>(gpu, spv_q4k_cmf_64x32, 64, spv_b390_q4k_cmf_64x32, 64, 17, 32);
+        verify<6656, 4096, true>(gpu, spv_q4k_cmf_64x32, 64, spv_b390_q4k_cmf_64x32, 64, 17, 32);
     });
 }
