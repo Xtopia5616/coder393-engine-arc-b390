@@ -1,0 +1,14 @@
+--- a/handoff.cpp
++++ b/handoff.cpp
+@@ -96,5 +96,5 @@
+     }
+     GGML_ASSERT(delivered == messages);
+-    if (measure) timer.report(burst ? "burst" : stride == 1 ? "round" : "same", readers, messages);
++    if (measure) timer.report(burst ? "burst" : stride == 1 ? "round" : stride == 16 ? "by16x" : "by17x", readers, messages);
+     lock.unlock();
+     for (auto & thread : threads) thread.join();
+@@ -110,3 +110,4 @@
+     // Keep the same low bits. IDs sharing a wakeup path must stay isolated.
+     transfer(16, 16, false, 4096, true);
++    transfer(16, 17, false, 4096, true);
+ }

@@ -1,0 +1,8 @@
+--- a/tools/server/server-queue.h
++++ b/tools/server/server-queue.h
+@@ -175,4 +175,4 @@
+     // Collisions are harmless: the reader always checks the exact ID.
+     // A reader of several IDs waits on condition_results instead.
+-    static constexpr size_t n_signals = 16;
++    static constexpr size_t n_signals = 17;
+     std::condition_variable signals[n_signals];

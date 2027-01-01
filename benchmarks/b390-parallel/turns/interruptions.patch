@@ -1,0 +1,105 @@
+--- a/engine/llama.cpp.patch
++++ b/engine/llama.cpp.patch
+@@ -2595,5 +2595,5 @@
+      server-realtime.h
+ diff --git a/tools/server/server-context.cpp b/tools/server/server-context.cpp
+-index f554d7ff6b0506dbdf8441bfd92dea9334fec950..67a81098816e9287b8918cd8635b0a428660e50b 100644
++index f554d7ff6b0506dbdf8441bfd92dea9334fec950..13f1df056760e514d9ca22fcdcd18ce329350db1 100644
+ --- a/tools/server/server-context.cpp
+ +++ b/tools/server/server-context.cpp
+@@ -3583,5 +3583,24 @@
+  
+              SLT_DBG(slot, "accepted %d/%d draft tokens, new n_tokens = %d\n", (int) n_accepted, (int) n_draft, slot.prompt.n_tokens());
+-@@ -5814,6 +6334,46 @@ std::unique_ptr<server_res_generator> server_routes::handle_completions_impl(
++@@ -5696,6 +6216,18 @@ struct server_res_generator : server_res_spipe {
++     server_queue * queue_awake = nullptr; // set while this response keeps the server awake
++     server_res_generator(server_queue & queue_tasks, server_response & queue_results, int sleep_idle_seconds, bool bypass_sleep = false)
++             : rd(queue_tasks, queue_results, HTTP_POLLING_SECONDS) {
+++        // A disconnected non-streaming client can hold an active slot or
+++        // sit in the deferred queue. Only shorten idle HTTP result waits.
+++        // A ready result still wakes the reader immediately.
+++        static const bool fast_cancel = [] {
+++            const char * parallel = std::getenv("CODER_B390_PARALLEL");
+++            return parallel && (std::string(parallel) == "2" || std::string(parallel) == "4") &&
+++                !std::getenv("CODER_B390_NO_FAST_CANCEL");
+++        }();
+++        if (fast_cancel) {
+++            rd.polling_interval = std::chrono::milliseconds(100);
+++        }
+++
++         // fast path in case sleeping is disabled
++         bypass_sleep |= sleep_idle_seconds < 0;
++         if (!bypass_sleep) {
++@@ -5814,6 +6346,46 @@ std::unique_ptr<server_res_generator> server_routes::handle_completions_impl(
+              task.params.oaicompat_cmpl_id = completion_id;
+              task.params.oaicompat_model   = meta->model_name;
+@@ -3630,4 +3649,69 @@
+              if (task.params.n_cmpl > 1) {
+                  int n_children = task.params.n_cmpl - 1;
++diff --git a/tools/server/server-queue.cpp b/tools/server/server-queue.cpp
++index 1275b8ba961ff8c4022699e3e023f538dadd0b83..aba651abd52852fd8b20a0d512069223399bf5f4 100644
++--- a/tools/server/server-queue.cpp
+++++ b/tools/server/server-queue.cpp
++@@ -458,7 +458,11 @@ server_task_result_ptr server_response::recv(const std::unordered_set<int> & id_
++ }
++ 
++ server_task_result_ptr server_response::recv_with_timeout(const std::unordered_set<int> & id_tasks, int timeout) {
++-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(timeout);
+++    return recv_with_timeout(id_tasks, std::chrono::seconds(timeout));
+++}
+++
+++server_task_result_ptr server_response::recv_with_timeout(const std::unordered_set<int> & id_tasks, std::chrono::milliseconds timeout) {
+++    const auto deadline = std::chrono::steady_clock::now() + timeout;
++     while (true) {
++         std::unique_lock<std::mutex> lock(mutex_results);
++ 
++@@ -562,7 +566,7 @@ bool server_response_reader::has_next() const {
++ // note: if one error is received, it will stop further processing and return error result
++ server_task_result_ptr server_response_reader::next(const std::function<bool()> & should_stop) {
++     while (true) {
++-        server_task_result_ptr result = queue_results.recv_with_timeout(id_tasks, polling_interval_seconds);
+++        server_task_result_ptr result = queue_results.recv_with_timeout(id_tasks, polling_interval);
++         if (result == nullptr) {
++             // timeout, check stop condition
++             if (should_stop()) {
++diff --git a/tools/server/server-queue.h b/tools/server/server-queue.h
++index 2e3f628b95da77b2319a22a70809f1f0a786867b..f16eb08650d5bc04cf363819fea689d5840c8dd1 100644
++--- a/tools/server/server-queue.h
+++++ b/tools/server/server-queue.h
++@@ -2,6 +2,7 @@
++ 
++ #include "server-task.h"
++ 
+++#include <chrono>
++ #include <condition_variable>
++ #include <deque>
++ #include <exception>
++@@ -189,6 +190,7 @@ public:
++     // same as recv(), but have timeout in seconds
++     // if timeout is reached, nullptr is returned
++     server_task_result_ptr recv_with_timeout(const std::unordered_set<int> & id_tasks, int timeout);
+++    server_task_result_ptr recv_with_timeout(const std::unordered_set<int> & id_tasks, std::chrono::milliseconds timeout);
++ 
++     // single-task version of recv()
++     server_task_result_ptr recv(int id_task);
++@@ -213,15 +215,15 @@ struct server_response_reader {
++     server_response & queue_results;
++     size_t received_count = 0;
++     bool cancelled = false;
++-    int polling_interval_seconds;
+++    std::chrono::milliseconds polling_interval;
++ 
++     // tracking generation state and partial tool calls
++     // only used by streaming completions
++     std::vector<task_result_state> states;
++ 
++-    // should_stop function will be called each polling_interval_seconds
+++    // Check should_stop on a timeout, even when the request is still queued.
++     server_response_reader(server_queue & queue_tasks, server_response & queue_results, int polling_interval_seconds)
++-        : queue_tasks(queue_tasks), queue_results(queue_results), polling_interval_seconds(polling_interval_seconds) {}
+++        : queue_tasks(queue_tasks), queue_results(queue_results), polling_interval(std::chrono::seconds(polling_interval_seconds)) {}
++     ~server_response_reader() {
++         stop();
++     }
+ diff --git a/tools/server/server-slot-sched.cpp b/tools/server/server-slot-sched.cpp
+ index 4c5b980d899a26d7714b8e18e4ab2fe43750f5c8..a1e10c97e13d46f6ba0153507b5b3a9cd405b6ff 100644

@@ -1,0 +1,309 @@
+{
+ "cases": [
+  {
+   "repeat": 0,
+   "clients": 2,
+   "mode": "urllib",
+   "batches": 41,
+   "error": null,
+   "sockets": 82,
+   "posts": 82,
+   "retries": 0,
+   "retry_ms": 0
+  },
+  {
+   "repeat": 0,
+   "clients": 2,
+   "mode": "fresh",
+   "batches": 41,
+   "error": null,
+   "sockets": 82,
+   "posts": 82,
+   "retries": 0,
+   "retry_ms": 0
+  },
+  {
+   "repeat": 0,
+   "clients": 2,
+   "mode": "reuse",
+   "batches": 41,
+   "error": null,
+   "sockets": 2,
+   "posts": 82,
+   "retries": 0,
+   "retry_ms": 0
+  },
+  {
+   "repeat": 0,
+   "clients": 4,
+   "mode": "urllib",
+   "batches": 41,
+   "error": null,
+   "sockets": 164,
+   "posts": 164,
+   "retries": 0,
+   "retry_ms": 0
+  },
+  {
+   "repeat": 0,
+   "clients": 4,
+   "mode": "fresh",
+   "batches": 41,
+   "error": null,
+   "sockets": 164,
+   "posts": 164,
+   "retries": 0,
+   "retry_ms": 0
+  },
+  {
+   "repeat": 0,
+   "clients": 4,
+   "mode": "reuse",
+   "batches": 41,
+   "error": null,
+   "sockets": 4,
+   "posts": 164,
+   "retries": 0,
+   "retry_ms": 0
+  },
+  {
+   "repeat": 1,
+   "clients": 4,
+   "mode": "reuse",
+   "batches": 41,
+   "error": null,
+   "sockets": 4,
+   "posts": 164,
+   "retries": 0,
+   "retry_ms": 0
+  },
+  {
+   "repeat": 1,
+   "clients": 4,
+   "mode": "fresh",
+   "batches": 41,
+   "error": null,
+   "sockets": 164,
+   "posts": 164,
+   "retries": 0,
+   "retry_ms": 0
+  },
+  {
+   "repeat": 1,
+   "clients": 4,
+   "mode": "urllib",
+   "batches": 41,
+   "error": null,
+   "sockets": 164,
+   "posts": 164,
+   "retries": 0,
+   "retry_ms": 0
+  },
+  {
+   "repeat": 1,
+   "clients": 2,
+   "mode": "reuse",
+   "batches": 41,
+   "error": null,
+   "sockets": 2,
+   "posts": 82,
+   "retries": 0,
+   "retry_ms": 0
+  },
+  {
+   "repeat": 1,
+   "clients": 2,
+   "mode": "fresh",
+   "batches": 41,
+   "error": null,
+   "sockets": 82,
+   "posts": 82,
+   "retries": 0,
+   "retry_ms": 0
+  },
+  {
+   "repeat": 1,
+   "clients": 2,
+   "mode": "urllib",
+   "batches": 41,
+   "error": null,
+   "sockets": 82,
+   "posts": 82,
+   "retries": 0,
+   "retry_ms": 0
+  },
+  {
+   "repeat": 2,
+   "clients": 2,
+   "mode": "urllib",
+   "batches": 41,
+   "error": null,
+   "sockets": 82,
+   "posts": 82,
+   "retries": 0,
+   "retry_ms": 0
+  },
+  {
+   "repeat": 2,
+   "clients": 2,
+   "mode": "fresh",
+   "batches": 41,
+   "error": null,
+   "sockets": 82,
+   "posts": 82,
+   "retries": 0,
+   "retry_ms": 0
+  },
+  {
+   "repeat": 2,
+   "clients": 2,
+   "mode": "reuse",
+   "batches": 41,
+   "error": null,
+   "sockets": 2,
+   "posts": 82,
+   "retries": 0,
+   "retry_ms": 0
+  },
+  {
+   "repeat": 2,
+   "clients": 4,
+   "mode": "urllib",
+   "batches": 41,
+   "error": null,
+   "sockets": 164,
+   "posts": 164,
+   "retries": 0,
+   "retry_ms": 0
+  },
+  {
+   "repeat": 2,
+   "clients": 4,
+   "mode": "fresh",
+   "batches": 41,
+   "error": null,
+   "sockets": 164,
+   "posts": 164,
+   "retries": 0,
+   "retry_ms": 0
+  },
+  {
+   "repeat": 2,
+   "clients": 4,
+   "mode": "reuse",
+   "batches": 41,
+   "error": null,
+   "sockets": 4,
+   "posts": 164,
+   "retries": 0,
+   "retry_ms": 0
+  },
+  {
+   "repeat": 3,
+   "clients": 4,
+   "mode": "reuse",
+   "batches": 41,
+   "error": null,
+   "sockets": 4,
+   "posts": 164,
+   "retries": 0,
+   "retry_ms": 0
+  },
+  {
+   "repeat": 3,
+   "clients": 4,
+   "mode": "fresh",
+   "batches": 41,
+   "error": null,
+   "sockets": 164,
+   "posts": 164,
+   "retries": 0,
+   "retry_ms": 0
+  },
+  {
+   "repeat": 3,
+   "clients": 4,
+   "mode": "urllib",
+   "batches": 41,
+   "error": null,
+   "sockets": 164,
+   "posts": 164,
+   "retries": 0,
+   "retry_ms": 0
+  },
+  {
+   "repeat": 3,
+   "clients": 2,
+   "mode": "reuse",
+   "batches": 41,
+   "error": null,
+   "sockets": 2,
+   "posts": 82,
+   "retries": 0,
+   "retry_ms": 0
+  },
+  {
+   "repeat": 3,
+   "clients": 2,
+   "mode": "fresh",
+   "batches": 41,
+   "error": null,
+   "sockets": 82,
+   "posts": 82,
+   "retries": 0,
+   "retry_ms": 0
+  },
+  {
+   "repeat": 3,
+   "clients": 2,
+   "mode": "urllib",
+   "batches": 41,
+   "error": null,
+   "sockets": 82,
+   "posts": 82,
+   "retries": 0,
+   "retry_ms": 0
+  }
+ ],
+ "complete": true,
+ "recover": true,
+ "min_free_mib": 17397,
+ "summary": {
+  "2-urllib": [
+   164,
+   328,
+   328,
+   0
+  ],
+  "2-fresh": [
+   164,
+   328,
+   328,
+   0
+  ],
+  "2-reuse": [
+   164,
+   8,
+   328,
+   0
+  ],
+  "4-urllib": [
+   164,
+   656,
+   656,
+   0
+  ],
+  "4-fresh": [
+   164,
+   656,
+   656,
+   0
+  ],
+  "4-reuse": [
+   164,
+   16,
+   656,
+   0
+  ]
+ }
+}

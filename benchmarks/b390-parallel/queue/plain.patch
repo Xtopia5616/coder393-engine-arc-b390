@@ -1,0 +1,188 @@
+--- a/tools/server/server-queue.h
++++ b/tools/server/server-queue.h
+@@ -3,4 +3,5 @@
+ #include "server-task.h"
+ 
++#include <chrono>
+ #include <condition_variable>
+ #include <deque>
+@@ -171,4 +172,7 @@
+     std::condition_variable condition_results;
+ 
++    // Requires mutex_results. Pending replies take precedence over shutdown.
++    server_task_result_ptr take_pending(const std::unordered_set<int> & id_tasks);
++
+ public:
+     // add the id_task to the list of tasks waiting for response
+@@ -190,4 +194,5 @@
+     // if timeout is reached, nullptr is returned
+     server_task_result_ptr recv_with_timeout(const std::unordered_set<int> & id_tasks, int timeout);
++    server_task_result_ptr recv_with_timeout(const std::unordered_set<int> & id_tasks, std::chrono::milliseconds timeout);
+ 
+     // single-task version of recv()
+@@ -214,5 +219,5 @@
+     size_t received_count = 0;
+     bool cancelled = false;
+-    int polling_interval_seconds;
++    std::chrono::milliseconds polling_interval;
+ 
+     // tracking generation state and partial tool calls
+@@ -220,7 +225,7 @@
+     std::vector<task_result_state> states;
+ 
+-    // should_stop function will be called each polling_interval_seconds
++    // Check should_stop on a timeout, even when the request is still queued.
+     server_response_reader(server_queue & queue_tasks, server_response & queue_results, int polling_interval_seconds)
+-        : queue_tasks(queue_tasks), queue_results(queue_results), polling_interval_seconds(polling_interval_seconds) {}
++        : queue_tasks(queue_tasks), queue_results(queue_results), polling_interval(std::chrono::seconds(polling_interval_seconds)) {}
+     ~server_response_reader() {
+         stop();
+--- a/tools/server/server-queue.cpp
++++ b/tools/server/server-queue.cpp
+@@ -388,7 +388,6 @@
+ 
+ void server_response::add_waiting_task_id(int id_task) {
++    std::unique_lock<std::mutex> lock(mutex_results);
+     RES_DBG("add task %d to waiting list. current waiting = %d (before add)\n", id_task, (int) waiting_task_ids.size());
+-
+-    std::unique_lock<std::mutex> lock(mutex_results);
+     waiting_task_ids.insert(id_task);
+ }
+@@ -404,7 +403,6 @@
+ 
+ void server_response::remove_waiting_task_id(int id_task) {
++    std::unique_lock<std::mutex> lock(mutex_results);
+     RES_DBG("remove task %d from waiting list. current waiting = %d (before remove)\n", id_task, (int) waiting_task_ids.size());
+-
+-    std::unique_lock<std::mutex> lock(mutex_results);
+     waiting_task_ids.erase(id_task);
+     // make sure to clean up all pending results
+@@ -423,4 +421,11 @@
+         waiting_task_ids.erase(id_task);
+     }
++    // Stop accepting new results and discard any unconsumed output in
++    // the same critical section. Keep the order for all other readers.
++    queue_results.erase(
++        std::remove_if(queue_results.begin(), queue_results.end(), [&](const server_task_result_ptr & res) {
++            return id_tasks.count(res->id) != 0;
++        }),
++        queue_results.end());
+ }
+ 
+@@ -434,53 +439,40 @@
+ }
+ 
++server_task_result_ptr server_response::take_pending(const std::unordered_set<int> & id_tasks) {
++    for (auto it = queue_results.begin(); it != queue_results.end(); ++it) {
++        if (id_tasks.count((*it)->id)) {
++            auto res = std::move(*it);
++            queue_results.erase(it);
++            return res;
++        }
++    }
++    return running ? nullptr : make_result_terminated(id_tasks);
++}
++
+ server_task_result_ptr server_response::recv(const std::unordered_set<int> & id_tasks) {
+-    while (true) {
+-        std::unique_lock<std::mutex> lock(mutex_results);
+-        condition_results.wait(lock, [&]{
+-            return !running || !queue_results.empty();
+-        });
+-
+-        for (size_t i = 0; i < queue_results.size(); i++) {
+-            if (id_tasks.find(queue_results[i]->id) != id_tasks.end()) {
+-                server_task_result_ptr res = std::move(queue_results[i]);
+-                queue_results.erase(queue_results.begin() + i);
+-                return res;
+-            }
+-        }
+-
+-        if (!running) {
+-            RES_DBG("%s", "queue result stop\n");
+-            return make_result_terminated(id_tasks);
+-        }
+-    }
+-
+-    // should never reach here
++    std::unique_lock<std::mutex> lock(mutex_results);
++    // Other readers can leave a result in the queue for an arbitrary time.
++    // Waiting on !queue_results.empty() would spin while that result sits there.
++    server_task_result_ptr res;
++    condition_results.wait(lock, [&] {
++        res = take_pending(id_tasks);
++        return res != nullptr;
++    });
++    return res;
+ }
+ 
+ server_task_result_ptr server_response::recv_with_timeout(const std::unordered_set<int> & id_tasks, int timeout) {
+-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(timeout);
+-    while (true) {
+-        std::unique_lock<std::mutex> lock(mutex_results);
+-
+-        for (int i = 0; i < (int) queue_results.size(); i++) {
+-            if (id_tasks.find(queue_results[i]->id) != id_tasks.end()) {
+-                server_task_result_ptr res = std::move(queue_results[i]);
+-                queue_results.erase(queue_results.begin() + i);
+-                return res;
+-            }
+-        }
+-
+-        if (!running) {
+-            RES_DBG("%s", "queue result stop\n");
+-            return make_result_terminated(id_tasks);
+-        }
+-
+-        std::cv_status cr_res = condition_results.wait_until(lock, deadline);
+-        if (cr_res == std::cv_status::timeout) {
+-            return nullptr;
+-        }
+-    }
+-
+-    // should never reach here
++    return recv_with_timeout(id_tasks, std::chrono::seconds(timeout));
++}
++
++server_task_result_ptr server_response::recv_with_timeout(const std::unordered_set<int> & id_tasks, std::chrono::milliseconds timeout) {
++    const auto deadline = std::chrono::steady_clock::now() + timeout;
++    std::unique_lock<std::mutex> lock(mutex_results);
++    server_task_result_ptr res;
++    condition_results.wait_until(lock, deadline, [&] {
++        res = take_pending(id_tasks);
++        return res != nullptr;
++    });
++    return res;
+ }
+ 
+@@ -494,12 +486,9 @@
+ 
+     std::unique_lock<std::mutex> lock(mutex_results);
+-    for (const auto & id_task : waiting_task_ids) {
+-        if (result->id == id_task) {
+-            RES_DBG("task id = %d pushed to result queue\n", result->id);
+-
+-            queue_results.emplace_back(std::move(result));
+-            condition_results.notify_all();
+-            return;
+-        }
++    const int id = result->id;
++    if (waiting_task_ids.count(id)) {
++        RES_DBG("task id = %d pushed to result queue\n", id);
++        queue_results.emplace_back(std::move(result));
++        condition_results.notify_all();
+     }
+ }
+@@ -563,5 +552,5 @@
+ server_task_result_ptr server_response_reader::next(const std::function<bool()> & should_stop) {
+     while (true) {
+-        server_task_result_ptr result = queue_results.recv_with_timeout(id_tasks, polling_interval_seconds);
++        server_task_result_ptr result = queue_results.recv_with_timeout(id_tasks, polling_interval);
+         if (result == nullptr) {
+             // timeout, check stop condition
+@@ -624,5 +613,4 @@
+             server_task task(SERVER_TASK_TYPE_CANCEL);
+             task.id_target = id_task;
+-            queue_results.remove_waiting_task_id(id_task);
+             cancel_tasks.push_back(std::move(task));
+         }

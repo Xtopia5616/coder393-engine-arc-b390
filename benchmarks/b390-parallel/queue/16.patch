@@ -1,0 +1,59 @@
+--- a/tools/server/server-queue.h
++++ b/tools/server/server-queue.h
+@@ -172,4 +172,21 @@
+     std::condition_variable condition_results;
+ 
++    // Single-task readers only need notifications for their own ID.
++    // Collisions are harmless: the reader always checks the exact ID.
++    // A reader of several IDs waits on condition_results instead.
++    static constexpr size_t n_signals = 16;
++    std::condition_variable signals[n_signals];
++
++    std::condition_variable & signal_for(const std::unordered_set<int> & tasks) {
++        return tasks.size() == 1 ? signals[size_t(*tasks.begin()) % n_signals] : condition_results;
++    }
++
++    void wake_all() {
++        for (auto & signal : signals) {
++            signal.notify_all();
++        }
++        condition_results.notify_all();
++    }
++
+     // Requires mutex_results. Pending replies take precedence over shutdown.
+     server_task_result_ptr take_pending(const std::unordered_set<int> & id_tasks);
+--- a/tools/server/server-queue.cpp
++++ b/tools/server/server-queue.cpp
+@@ -455,5 +455,5 @@
+     // Waiting on !queue_results.empty() would spin while that result sits there.
+     server_task_result_ptr res;
+-    condition_results.wait(lock, [&] {
++    signal_for(id_tasks).wait(lock, [&] {
+         res = take_pending(id_tasks);
+         return res != nullptr;
+@@ -470,5 +470,5 @@
+     std::unique_lock<std::mutex> lock(mutex_results);
+     server_task_result_ptr res;
+-    condition_results.wait_until(lock, deadline, [&] {
++    signal_for(id_tasks).wait_until(lock, deadline, [&] {
+         res = take_pending(id_tasks);
+         return res != nullptr;
+@@ -490,4 +490,5 @@
+         RES_DBG("task id = %d pushed to result queue\n", id);
+         queue_results.emplace_back(std::move(result));
++        signals[size_t(id) % n_signals].notify_all();
+         condition_results.notify_all();
+     }
+@@ -502,5 +503,5 @@
+         queue_results.emplace_back(std::move(res_copy));
+     }
+-    condition_results.notify_all();
++    wake_all();
+ }
+ 
+@@ -508,4 +509,4 @@
+     std::unique_lock<std::mutex> lock(mutex_results);
+     running = false;
+-    condition_results.notify_all();
++    wake_all();
+ }

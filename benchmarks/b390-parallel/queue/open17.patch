@@ -1,0 +1,17 @@
+--- a/tools/server/server-queue.h
++++ b/tools/server/server-queue.h
+@@ -175,5 +175,5 @@
+     // Collisions are harmless: the reader always checks the exact ID.
+     // A reader of several IDs waits on condition_results instead.
+-    static constexpr size_t n_signals = 16;
++    static constexpr size_t n_signals = 17;
+     std::condition_variable signals[n_signals];
+ 
+--- a/tools/server/server-queue.cpp
++++ b/tools/server/server-queue.cpp
+@@ -490,4 +490,5 @@
+         RES_DBG("task id = %d pushed to result queue\n", id);
+         queue_results.emplace_back(std::move(result));
++        lock.unlock();
+         signals[size_t(id) % n_signals].notify_all();
+         condition_results.notify_all();
