@@ -108,6 +108,18 @@ class PeerTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "partially filled"):
                 bench.cold_cancellation("test",None)
 
+    def test_connection_delays_count_startup_separately(self):
+        initial, end = (3, 120), (6, 3_000_511_120)
+        for ready, count, ms in [(initial, 0, 0), ((4, 1_000_113_120), 1, 1000.113),
+                                 (end, 3, 3000.511), (None, 3, 3000.511)]:
+            info = {}
+            compare.record_connections(info, initial, ready, end)
+            self.assertEqual(info, dict(connect_retries=3, connect_retry_ms=3000.511,
+                                        startup_connect_retries=count, startup_connect_retry_ms=ms))
+        info = {}
+        compare.record_connections(info, end, end, end)
+        self.assertEqual(info, {})
+
     def test_concurrency_report_flags_match_the_launched_environment(self):
         # Exercise initialization up to service startup, including writing the
         # partial report used when the process exits before inference.

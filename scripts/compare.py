@@ -251,13 +251,24 @@ def parallel_dispatch(log):
     return result
 
 
+def record_connections(info, start, ready, end):
+    """Separate /health and /props from measurements, including warmups."""
+    total = end[0] - start[0]
+    if total:
+        before = ready if ready is not None else end
+        info.update(connect_retries=total, connect_retry_ms=round((end[1] - start[1])/1e6, 3),
+                    startup_connect_retries=before[0] - start[0],
+                    startup_connect_retry_ms=round((before[1] - start[1])/1e6, 3))
+
+
 @contextmanager
 def service(cmd, env, log, info):
     """Monitor the child even while a long HTTP read is blocking."""
     end = threading.Event()
     errors = []
     start = clock()
-    initial_retries, initial_ns = connect_stats()
+    initial_connections = connect_stats()
+    ready_connections = None
     with run.exclusive_server(), monitor(stats=info) as sample, log.open("xb") as out:
         sample()
         run.prepare_cache(cmd)
@@ -303,6 +314,7 @@ def service(cmd, env, log, info):
             check(("adding speculative implementation 'draft-dflash2'" in trace)
                   == (info["profile"] != "plain"), "Unexpected draft dispatch")
             print(info["profile"], "ready in", info["ready_s"], "s", flush=True)
+            ready_connections = connect_stats()
             if "gpu_process" in info:
                 from scripts.gpu_memory import observe
                 with observe(proc.pid, info["gpu_process"]):
@@ -320,12 +332,10 @@ def service(cmd, env, log, info):
                     proc.wait(timeout=15)
                 end.set()
                 watcher.join()
-            attempts, delay = connect_stats()
-            count = attempts - initial_retries
-            if count:
-                info["connect_retries"] = count
-                info["connect_retry_ms"] = round((delay - initial_ns)/1e6, 3)
-                print("Local TCP handshakes retried before HTTP send:", count, flush=True)
+            record_connections(info, initial_connections, ready_connections, connect_stats())
+            if info.get("connect_retries"):
+                print("Local TCP handshakes retried before HTTP send:", info["connect_retries"],
+                      "during setup:", info["startup_connect_retries"], flush=True)
             if errors:
                 raise errors[0]
     check(proc.returncode == 0, "Nonzero server exit")
