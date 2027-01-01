@@ -1,0 +1,469 @@
+{
+  "profile": "b390",
+  "target": "spellbreak",
+  "slots": 2,
+  "runtime": "1.1.0-rc.6",
+  "files": {
+    "llama-server.exe": "3175bfe884a3ff88c33a8531ca1a51e9f29c7b79c6baff4a5e096f59e61f74a5",
+    "llama-server-impl.dll": "537602fc24c1b9b95c8444f380ca6c4466336022fb7d1e0066ccc916fbdec5f5",
+    "llama-common.dll": "e59280a85b5880fd4531da00637df8e46d2f82fe88e8a7570a51a2e4983ae592",
+    "llama.dll": "b4d98d63f5955a1f876e438e9982d59edc99e7c82bdbfa97cd3d34498a1f119e",
+    "ggml.dll": "55c5c80fac5c34c1099d6f498ed811d91e56557fd02a7a9516569bc0559ed93a",
+    "ggml-base.dll": "4e7b05d924639f92aca617d425ef70543aabf4790134ba784b23ac353eee607f",
+    "ggml-cpu.dll": "9d936f2b50fd79d836785c26ff974d9768fd2061466d2630b6e2d60d582e3a55",
+    "ggml-vulkan.dll": "64cc56ca8462759ad8ba941948ffea95622cb842f5bb6c6f598fc51079e8b05d",
+    "mtmd.dll": "413756237a31a9db8995af7b72e7456a10ba8c563b009a0b80530dea05a1b514"
+  },
+  "reverse": true,
+  "brief": false,
+  "keep_checkpoints": false,
+  "keep_siblings": false,
+  "compact_prefill": true,
+  "cold_tail": true,
+  "no_batch_gemm": false,
+  "no_queue_replay": false,
+  "no_idle_recheck": false,
+  "no_queue_reuse": false,
+  "no_arrival_window": false,
+  "no_short_turns": false,
+  "no_draft_tail": false,
+  "no_batch_attention": false,
+  "no_fast_cancel": false,
+  "no_shared_feedback": false,
+  "gpu_process": {
+    "samples": 329,
+    "first": {
+      "shared_bytes": 16317423616,
+      "dedicated_bytes": 0,
+      "committed_bytes": 16317423616
+    },
+    "peak": {
+      "shared_bytes": 16532742144,
+      "dedicated_bytes": 0,
+      "committed_bytes": 16532742144
+    },
+    "interval_s": 1
+  },
+  "batches": [
+    {
+      "phase": "initial",
+      "reuse": true,
+      "wall_ms": 46052.143,
+      "rows": [
+        {
+          "name": "work-lock",
+          "slot": 0,
+          "request": "adc08ec35e2ba9963e340054311ce2155682d23967120cccce144753d4e4f9c8",
+          "output": "85042c66d092ff967648f6ad12e27bfecb88ef27626698b8e3e7191ecad2a69f",
+          "ok": true,
+          "stop": "word",
+          "stop_marker": "fence",
+          "cached": 0,
+          "prompt": 4423,
+          "n": 205,
+          "pp_ms": 8044.829,
+          "decode_ms": 37200.462,
+          "proposed": 0,
+          "accepted": 0
+        },
+        {
+          "name": "work-invoice",
+          "slot": 1,
+          "request": "7cf8c6cf59e240bb7809614b5d2042e4b8ff6883153cc6d19010bb2bcd58cd02",
+          "output": "cb68fec83e7a1e75a1c003673623a7b0d0be8fb5d5df9e76a57d25329c349001",
+          "ok": true,
+          "stop": "word",
+          "stop_marker": "fence",
+          "cached": 0,
+          "prompt": 4377,
+          "n": 200,
+          "pp_ms": 9180.111,
+          "decode_ms": 31398.239,
+          "proposed": 0,
+          "accepted": 0
+        }
+      ]
+    },
+    {
+      "phase": "repeat",
+      "reuse": true,
+      "wall_ms": 31795.863,
+      "rows": [
+        {
+          "name": "work-lock",
+          "slot": 0,
+          "request": "adc08ec35e2ba9963e340054311ce2155682d23967120cccce144753d4e4f9c8",
+          "output": "85042c66d092ff967648f6ad12e27bfecb88ef27626698b8e3e7191ecad2a69f",
+          "ok": true,
+          "stop": "word",
+          "stop_marker": "fence",
+          "cached": 4419,
+          "prompt": 4,
+          "n": 205,
+          "pp_ms": 518.889,
+          "decode_ms": 31192.2,
+          "proposed": 0,
+          "accepted": 0
+        },
+        {
+          "name": "work-invoice",
+          "slot": 1,
+          "request": "7cf8c6cf59e240bb7809614b5d2042e4b8ff6883153cc6d19010bb2bcd58cd02",
+          "output": "7a4a864ba945681de281ae9eb23a29d87d1ecd7d7fedad5024c3fd89dd154da2",
+          "ok": false,
+          "stop": "word",
+          "stop_marker": "fence",
+          "cached": 4373,
+          "prompt": 4,
+          "n": 103,
+          "pp_ms": 487.202,
+          "decode_ms": 16076.383,
+          "proposed": 0,
+          "accepted": 0
+        }
+      ]
+    },
+    {
+      "phase": "repeat",
+      "reuse": true,
+      "wall_ms": 31122.012,
+      "rows": [
+        {
+          "name": "work-lock",
+          "slot": 0,
+          "request": "adc08ec35e2ba9963e340054311ce2155682d23967120cccce144753d4e4f9c8",
+          "output": "85042c66d092ff967648f6ad12e27bfecb88ef27626698b8e3e7191ecad2a69f",
+          "ok": true,
+          "stop": "word",
+          "stop_marker": "fence",
+          "cached": 4419,
+          "prompt": 4,
+          "n": 205,
+          "pp_ms": 199.986,
+          "decode_ms": 30844.77,
+          "proposed": 0,
+          "accepted": 0
+        },
+        {
+          "name": "work-invoice",
+          "slot": 1,
+          "request": "7cf8c6cf59e240bb7809614b5d2042e4b8ff6883153cc6d19010bb2bcd58cd02",
+          "output": "6a58a1035442890a7ad3f4cda259df13c235fca0b14289f47d56c94773293695",
+          "ok": false,
+          "stop": "word",
+          "stop_marker": "fence",
+          "cached": 4373,
+          "prompt": 4,
+          "n": 194,
+          "pp_ms": 197.14,
+          "decode_ms": 29229.578,
+          "proposed": 0,
+          "accepted": 0
+        }
+      ]
+    },
+    {
+      "phase": "text",
+      "reuse": true,
+      "wall_ms": 33977.154,
+      "rows": [
+        {
+          "name": "work-audio_upload",
+          "slot": 1,
+          "request": "880a5e9e812a3a7298f69ea42c806c409c147c73cf090e469c7d2b579a774067",
+          "output": "429d638e20a9348fd3a8a11e3131c673e827ad9fad44502754a9360ece4def37",
+          "ok": false,
+          "stop": "eos",
+          "stop_marker": null,
+          "cached": 0,
+          "prompt": 4539,
+          "n": 127,
+          "pp_ms": 8737.501,
+          "decode_ms": 19375.426,
+          "proposed": 0,
+          "accepted": 0
+        },
+        {
+          "name": "work-market",
+          "slot": 0,
+          "request": "a67e978d65d537209ab0cd31c451c5873d4d9cf34cc25fe12c1315263de7aead",
+          "output": "e6db8fa95fcddb6f8b834bef7ee823b9d4ee0433604c2d61732e55bfebb23767",
+          "ok": false,
+          "stop": "eos",
+          "stop_marker": null,
+          "cached": 0,
+          "prompt": 4303,
+          "n": 142,
+          "pp_ms": 7299.475,
+          "decode_ms": 26529.039,
+          "proposed": 0,
+          "accepted": 0
+        }
+      ]
+    },
+    {
+      "phase": "return",
+      "reuse": true,
+      "wall_ms": 31363.917,
+      "rows": [
+        {
+          "name": "work-lock",
+          "slot": 1,
+          "request": "adc08ec35e2ba9963e340054311ce2155682d23967120cccce144753d4e4f9c8",
+          "output": "85042c66d092ff967648f6ad12e27bfecb88ef27626698b8e3e7191ecad2a69f",
+          "ok": true,
+          "stop": "word",
+          "stop_marker": "fence",
+          "cached": 4419,
+          "prompt": 4,
+          "n": 205,
+          "pp_ms": 197.724,
+          "decode_ms": 30979.149,
+          "proposed": 0,
+          "accepted": 0
+        },
+        {
+          "name": "work-invoice",
+          "slot": 0,
+          "request": "7cf8c6cf59e240bb7809614b5d2042e4b8ff6883153cc6d19010bb2bcd58cd02",
+          "output": "6a58a1035442890a7ad3f4cda259df13c235fca0b14289f47d56c94773293695",
+          "ok": false,
+          "stop": "word",
+          "stop_marker": "fence",
+          "cached": 4373,
+          "prompt": 4,
+          "n": 194,
+          "pp_ms": 199.658,
+          "decode_ms": 29371.425,
+          "proposed": 0,
+          "accepted": 0
+        }
+      ]
+    },
+    {
+      "phase": "text",
+      "reuse": true,
+      "wall_ms": 2270.438,
+      "rows": [
+        {
+          "name": "work-audio_upload",
+          "slot": 0,
+          "request": "880a5e9e812a3a7298f69ea42c806c409c147c73cf090e469c7d2b579a774067",
+          "output": "f0892c5cecd043e47b79963625c1d4b7f2be6efd1249360d9fd383d6ee66193b",
+          "ok": false,
+          "stop": "word",
+          "stop_marker": "newline",
+          "cached": 4535,
+          "prompt": 4,
+          "n": 13,
+          "pp_ms": 252.851,
+          "decode_ms": 1832.403,
+          "proposed": 0,
+          "accepted": 0
+        },
+        {
+          "name": "work-market",
+          "slot": 1,
+          "request": "a67e978d65d537209ab0cd31c451c5873d4d9cf34cc25fe12c1315263de7aead",
+          "output": "3469fc2cde091172470aa020c32ed9cb281c638ae87304cb22e521eddb77e542",
+          "ok": false,
+          "stop": "word",
+          "stop_marker": "newline",
+          "cached": 4299,
+          "prompt": 4,
+          "n": 12,
+          "pp_ms": 227.241,
+          "decode_ms": 1664.14,
+          "proposed": 0,
+          "accepted": 0
+        }
+      ]
+    },
+    {
+      "phase": "return",
+      "reuse": true,
+      "wall_ms": 33100.257,
+      "rows": [
+        {
+          "name": "work-lock",
+          "slot": 1,
+          "request": "adc08ec35e2ba9963e340054311ce2155682d23967120cccce144753d4e4f9c8",
+          "output": "bc3d53886ec659f4a749c092acec7b25bf6da1f8024f5963eced651687bcd037",
+          "ok": true,
+          "stop": "word",
+          "stop_marker": "fence",
+          "cached": 4419,
+          "prompt": 4,
+          "n": 205,
+          "pp_ms": 200.646,
+          "decode_ms": 31238.68,
+          "proposed": 0,
+          "accepted": 0
+        },
+        {
+          "name": "work-invoice",
+          "slot": 0,
+          "request": "7cf8c6cf59e240bb7809614b5d2042e4b8ff6883153cc6d19010bb2bcd58cd02",
+          "output": "cb8d1b59ce6de087c69803dfc4056d7730771cc9f2a38f0b0a75297e9f601c95",
+          "ok": false,
+          "stop": "word",
+          "stop_marker": "fence",
+          "cached": 4373,
+          "prompt": 4,
+          "n": 215,
+          "pp_ms": 197.08,
+          "decode_ms": 32733.78,
+          "proposed": 0,
+          "accepted": 0
+        }
+      ]
+    },
+    {
+      "phase": "uncached",
+      "reuse": false,
+      "wall_ms": 44404.393,
+      "rows": [
+        {
+          "name": "work-lock",
+          "slot": 1,
+          "request": "bc3a9facfeb6f096a5dc29311de02c6e0ebf90b41d0d4d4dcfc9d1ca7ddb9740",
+          "output": "85042c66d092ff967648f6ad12e27bfecb88ef27626698b8e3e7191ecad2a69f",
+          "ok": true,
+          "stop": "word",
+          "stop_marker": "fence",
+          "cached": 0,
+          "prompt": 4423,
+          "n": 205,
+          "pp_ms": 8595.574,
+          "decode_ms": 30921.822,
+          "proposed": 0,
+          "accepted": 0
+        },
+        {
+          "name": "work-invoice",
+          "slot": 0,
+          "request": "eb6929d2d02ba3c18f2029745658a9a722ab12967c2ae71810da52910667d6d3",
+          "output": "cb68fec83e7a1e75a1c003673623a7b0d0be8fb5d5df9e76a57d25329c349001",
+          "ok": true,
+          "stop": "word",
+          "stop_marker": "fence",
+          "cached": 0,
+          "prompt": 4377,
+          "n": 200,
+          "pp_ms": 7267.077,
+          "decode_ms": 35035.131,
+          "proposed": 0,
+          "accepted": 0
+        }
+      ]
+    },
+    {
+      "phase": "repeat",
+      "reuse": true,
+      "wall_ms": 32203.223,
+      "rows": [
+        {
+          "name": "work-lock",
+          "slot": 1,
+          "request": "adc08ec35e2ba9963e340054311ce2155682d23967120cccce144753d4e4f9c8",
+          "output": "1417cf388d17925bd3810a85396b3140f98a957e9002c3612b93620efa970d0d",
+          "ok": false,
+          "stop": "word",
+          "stop_marker": "fence",
+          "cached": 4419,
+          "prompt": 4,
+          "n": 204,
+          "pp_ms": 235.722,
+          "decode_ms": 31406.067,
+          "proposed": 0,
+          "accepted": 0
+        },
+        {
+          "name": "work-invoice",
+          "slot": 0,
+          "request": "7cf8c6cf59e240bb7809614b5d2042e4b8ff6883153cc6d19010bb2bcd58cd02",
+          "output": "6922d3643feb5d95682256ec64c6d59c3ca2c71246042b4e80cd0b33b5551dd3",
+          "ok": false,
+          "stop": "word",
+          "stop_marker": "fence",
+          "cached": 4373,
+          "prompt": 4,
+          "n": 207,
+          "pp_ms": 235.515,
+          "decode_ms": 31877.341,
+          "proposed": 0,
+          "accepted": 0
+        }
+      ]
+    },
+    {
+      "phase": "uncached",
+      "reuse": false,
+      "wall_ms": 44736.788,
+      "rows": [
+        {
+          "name": "work-lock",
+          "slot": 1,
+          "request": "bc3a9facfeb6f096a5dc29311de02c6e0ebf90b41d0d4d4dcfc9d1ca7ddb9740",
+          "output": "85042c66d092ff967648f6ad12e27bfecb88ef27626698b8e3e7191ecad2a69f",
+          "ok": true,
+          "stop": "word",
+          "stop_marker": "fence",
+          "cached": 0,
+          "prompt": 4423,
+          "n": 205,
+          "pp_ms": 8572.45,
+          "decode_ms": 31079.35,
+          "proposed": 0,
+          "accepted": 0
+        },
+        {
+          "name": "work-invoice",
+          "slot": 0,
+          "request": "eb6929d2d02ba3c18f2029745658a9a722ab12967c2ae71810da52910667d6d3",
+          "output": "cb68fec83e7a1e75a1c003673623a7b0d0be8fb5d5df9e76a57d25329c349001",
+          "ok": true,
+          "stop": "word",
+          "stop_marker": "fence",
+          "cached": 0,
+          "prompt": 4377,
+          "n": 200,
+          "pp_ms": 7457.209,
+          "decode_ms": 35132.814,
+          "proposed": 0,
+          "accepted": 0
+        }
+      ]
+    }
+  ],
+  "complete": true,
+  "min_free_mib": 865,
+  "ready_s": 21.159,
+  "ctx": 65536,
+  "idle_draft": true,
+  "connect_retries": 1,
+  "connect_retry_ms": 1012.132,
+  "startup_connect_retries": 1,
+  "startup_connect_retry_ms": 1012.132,
+  "dispatch": {
+    "compact_prefill": true,
+    "mixed_graphs": 32,
+    "deferred_batches": 6,
+    "deferred_tokens": 3072,
+    "deferred_by_slot": {
+      "0": 3072
+    },
+    "batch_attention": 1,
+    "idle_cache": {
+      "saves": 13,
+      "restores": 9,
+      "retained": 0
+    },
+    "prompt_cache": {
+      "prompts_at_peak": 4,
+      "peak_mib": 463.59,
+      "limit_mib": 1024.0
+    },
+    "cache_evictions": 0
+  }
+}

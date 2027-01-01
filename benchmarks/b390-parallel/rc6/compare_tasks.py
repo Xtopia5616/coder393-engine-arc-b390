@@ -73,6 +73,7 @@ def invoice_variants():
         ("double_constant", "        subtotal += subtotal if False else amount", "        subtotal += amount"),
         ("double_amount", "        subtotal += subtotal and amount or amount", "        subtotal += amount"),
         ("redundant_balance", "    balance = subtotal + tax + shipping", "    balance = subtotal + shipping + tax"),
+        ("duplicate_balance", "    balance = subtotal + shipping + tax", "    balance = subtotal + shipping + tax"),
     ):
         check(reference.count(anchor) == 1, "Invoice anchor changed")
         modified = reference.replace(anchor, extra + "\n" + anchor)
@@ -103,8 +104,12 @@ def invoice_variants():
     head = reference[:reference.index("    applied =")]
     inline = head + "    return balance - min(max(credit, 0), balance), tax, shipping"
     split_if = "quantity <= 0:\n            continue\n        if unit_price <= 0"
+    food = 'subtotal += amount\n        if kind != "food":\n            taxable += amount'
+    check(reference.count(food) == 1, "Invoice taxable branch changed")
+    lost = reference.replace(food, 'subtotal += subtotal\n        taxable += amount')
     for name, body in (
         ("self_add", reference.replace("subtotal += amount", "subtotal += subtotal")),
+        ("self_add_tax_all", lost),
         ("separate_continue", reference.replace(guard, split_if)),
         ("inline_credit", inline),
         ("repeated_totals", reference.replace(totals, totals * 2)),

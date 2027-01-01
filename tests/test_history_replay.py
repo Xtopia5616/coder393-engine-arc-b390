@@ -179,6 +179,26 @@ EXPECTED = {
 
 
 class Archive(unittest.TestCase):
+    def test_loaded_draft_without_proposals(self):
+        expected = {
+            "held6-long": (3726, 2959, 16, 0, 14, 4, 2, 35290, 3555, 349.729),
+            "held6-long-r": (3897, 2887, 10, 0, 10, 8, 6, 35290, 3446, 331.026),
+            "held6-brief": (4136, 3105, 14, 1, 15, 20, 15, 3940, 3398, 278.041),
+            "held6-brief-r": (4225, 3187, 14, 1, 14, 20, 14, 3940, 3412, 278.316),
+        }
+        reasons = {"held6-long":{"channel_header":1,"other":3},"held6-long-r":{"channel_header":1,"double_subtotal":1,"other":5,"pass_by_value":1,"self_add_tax_all":2},"held6-brief":{"duplicate_balance":2,"empty_newline":3},"held6-brief-r":{"duplicate_balance":1,"empty_newline":3,"other":1}}
+        data = stats["idle_report"]()
+        self.assertEqual(set(data), set(expected))
+        self.assertEqual({file.stem for file in HERE.glob("held6-*.json")}, set(expected))
+        for tag, control in data.items():
+            with self.subTest(tag=tag):
+                r = control["idle"]
+                self.assertEqual((control["proposed"], control["accepted"], r["answers"], r["other"],
+                                  r["same"], r["matched"], r["equal"], r["computed"], r["generated"],
+                                  r["seconds"]), expected[tag])
+                self.assertEqual(r["failed"], reasons[tag])
+                self.assertEqual(sum(r["failed"].values()), 20 - r["answers"] - r["other"])
+
     def test_paths_reproducing_the_same_outputs(self):
         for reference, variant in (("rc4", "dense"), ("rc5", "rc6"),
                                    ("noattn", "nobatch"), ("nobatch", "control"),
