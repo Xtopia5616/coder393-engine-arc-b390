@@ -12,7 +12,7 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from launcher import run
-from scripts.compare import binary_id, check, check_idle, save_report, service
+from scripts.compare import add_batch_options, batch_options, binary_id, check, check_idle, save_report, service
 from scripts.concurrency import CASES
 from scripts.probe_slots import together, post
 from scripts.warm_peers import fingerprint
@@ -267,12 +267,14 @@ def execute(args):
         start = cmd.index("--kv-unified")
         del cmd[start:start+3]
         env.pop("CODER_B390_SHARE",None)
+    overrides = batch_options(env, args)
     run.validate_files(cmd,full=True)
     run.validate_parallel(cmd)
     info = dict(profile="b390",runtime=run.runtime_version(cmd[0]),files=binary_id(Path(cmd[0])),
                 target="spellbreak",length=args.length,slots=args.slots,layout=args.layout,
                 compact_prefill="CODER_B390_PREFILL_ROWS" in env,
                 cold_tail="CODER_B390_COLD_TAIL" in env,
+                **overrides,
                 batch_widths=args.batch_widths,cache_ram_mib=int(cmd[cmd.index("--cache-ram")+1]),
                 rounds=args.rounds,cases=[],complete=False)
     if args.replay:
@@ -333,6 +335,7 @@ def main():
     parser.add_argument("--replay",type=int,nargs="+",metavar="ACTIVE",
                         help="pair cold prompts with their cached continuations at each active width")
     parser.add_argument("--batch-widths", action="store_true", help="submit all equal-length fixed suffixes at once")
+    add_batch_options(parser)
     parser.add_argument("--no-cold-tail",action="store_true")
     parser.add_argument("--cache-ram",type=int,choices=run.CACHE_RAM_MIB,default=run.CACHE_RAM_MIB[-1],
                         help="RAM prompt cache budget in MiB")

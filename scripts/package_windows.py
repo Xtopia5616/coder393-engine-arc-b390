@@ -25,6 +25,8 @@ APP_FILES = (
     "scripts/staggered.py", "scripts/first_scores.py", "scripts/gpu_memory.py", "scripts/gpu_memory.ps1",
     "scripts/resident.py", "scripts/cache_rotation.py", "scripts/batch_probe.py",
     "scripts/admission.py", "scripts/byte_scores.py",
+    "scripts/http_probe.py", "scripts/probe_run.py", "scripts/turn_edges.py",
+    "scripts/turn_work.py", "scripts/warm_switch.py", "scripts/draft_edges.py",
 )
 WINDOWS_FILES = (
     "start.cmd", "download-models.cmd", "start-spellbreak.cmd", "download-spellbreak.cmd",

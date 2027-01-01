@@ -5,10 +5,12 @@ checkpoints a suffix can be split by the server. The timings cover the whole HTT
 round trip. Rank comparisons include the initial requests and the warmup.
 """
 import argparse
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing, nullcontext
+import threading
 import json
 import math
 from pathlib import Path
-import re
 import socket
 from statistics import median
 import sys
@@ -18,8 +20,10 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from launcher import run
 from scripts import resident
-from scripts.compare import binary_id, check, check_idle, save_report, service
-from scripts.probe_slots import post
+from scripts.compare import (BATCH_KERNELS, BATCH_SWITCHES, add_batch_options, batch_options,
+                             binary_id, check, check_idle, save_report, service)
+from scripts.http_probe import LoopbackConnection as HTTPConnection
+from scripts.probe_slots import post, together
 
 # Cover the neighboring dispatch paths as controls. A single 512-token history
 # grows by at most 113 tokens per visit. Even with warmup all inputs fit in 2048.
@@ -44,14 +48,32 @@ def validate_dispatch(data):
     for key in ("saves", "restores", "retained"):
         check(type(trace[key]) is int and trace[key] >= 0, "Invalid cache counts")
     check(data.get("pattern", "counter") in ("code", "counter"), "Invalid input pattern")
-    check(all(type(data.get(k, False)) is bool for k in ("dense_kv", "no_queue_reuse")), "Invalid switches")
+    check(type(data.get("separate", False)) is bool, "Invalid submission mode")
+    if "http_mode" in data or "socket_calls" in data:
+        calls = data.get("socket_calls")
+        check(data.get("separate") and data.get("http_mode") in ("fresh", "reuse") and
+              isinstance(calls, list) and len(calls) == data["slots"] and
+              all(type(n) is int and n == len(data["cases"])-1 for n in calls), "Invalid connection counts")
+    check(all(type(data.get(k, False)) is bool for k in ("dense_kv", *BATCH_SWITCHES)), "Invalid switches")
+    waits = trace.get("waits", [])
+    check(isinstance(waits, list) and all(
+        isinstance(v, list) and len(v) == 2 and type(v[0]) is int and v[0] >= 0 and
+        type(v[1]) is int and v[1] in (0, 1) for v in waits), "Bad arrival records")
+    check(not waits or not (data.get("no_queue_reuse") or data.get("no_arrival_window") or
+                            data.get("dense_kv") or data["keep_idle"]), "Unexpected arrival wait")
+    after = trace.get("after", [])
+    check(isinstance(after, list) and all(type(v) is int and v > 0 for v in after), "Bad post-save queue lengths")
+    check(not after or not (data.get("no_queue_reuse") or data.get("no_idle_recheck") or
+                            data.get("dense_kv") or data["keep_idle"]), "Unexpected post-save recheck")
+    folds = trace.get("merged", 0)
+    check(type(folds) is int and 0 <= folds <= len(data["cases"])*data["slots"], "Invalid fold count")
+    check(not folds or data["checkpoints"] and not data.get("no_short_turns"), "Unexpected short turn")
     change = data.get("change_slot")
     check(change is None or type(change) is int and 0 <= change < data["slots"], "Wrong changed slot")
     hits = trace["batch_gemm"]
     check(isinstance(hits, list) and all(isinstance(h, str) for h in hits) and len(set(hits)) == len(hits),
           "Malformed batch kernel list")
-    check(set(hits) <= {f"b390_{prefix}cmi8_{n}" for prefix in ("", "q3k_") for n in (16, 32)},
-          "Unrecognized B390 batch kernel")
+    check(set(hits) <= BATCH_KERNELS.keys(), "Unrecognized B390 batch kernel")
     check(not hits or not (data["no_batch_gemm"] or data.get("dense_kv", False)), "Unexpected kernel")
     check(not trace["retained"] or not (data.get("no_queue_reuse") or data.get("dense_kv") or data["keep_idle"]),
           "Unexpected admission reuse")
@@ -78,6 +100,8 @@ def summarize(data):
               sorted(r["slot"] for r in b["rows"]) == list(range(slots)), "Incomplete group")
         for i, (r, size) in enumerate(zip(b["rows"], sizes, strict=True)):
             resident.validate_row(r, False)
+            if data.get("separate"):
+                check(r["slot"] == i, "Pinned slot changed")
             check(r["prompt"] == size and r["cached"] == lengths[i], "History lost or slot swapped")
             lengths[i] += size
             check(lengths[i] <= length+1536 and lengths[i] < data["ctx"], "Unexpected history growth")
@@ -111,6 +135,7 @@ def compare(trials):
                             narrow_ms=mid(narrow), wide_ms=mid(n for n in WIDTHS if 17 <= n <= 32),
                             all_ms=mid(WIDTHS), dispatch=data["dispatch"],
                             keep_idle=data["keep_idle"], no_batch_gemm=data["no_batch_gemm"],
+                            separate=data.get("separate", False), http_mode=data.get("http_mode"),
                             runtime=data["runtime"], slots=data["slots"], rows=len(rows),
                             same_first=sum(a[0][0] == b[0][0] for a, b in rows),
                             same_top6=sum(a == b for a, b in rows),
@@ -128,7 +153,7 @@ def compare_peers(trials):
         inputs, scores, _ = summarize(d)
         slot = d.get("change_slot")
         check(slot is not None and inputs.keys() == base.keys(), "Unmatched schedules")
-        for k in ("files", "checkpoints", "keep_idle", "no_batch_gemm", "no_queue_reuse", "dense_kv", "pattern", "length"):
+        for k in ("files", "checkpoints", "keep_idle", "dense_kv", "pattern", "separate", "http_mode", "length", *BATCH_SWITCHES):
             check(d.get(k) == ref.get(k), "Unmatched settings")
         check(all(r["slot"] == q["slot"] for b, a in zip(d["cases"], ref["cases"], strict=True)
                   for r, q in zip(b["rows"], a["rows"], strict=True)), "Physical slot changed")
@@ -138,6 +163,55 @@ def compare_peers(trials):
                             same_first=sum(a[0][0] == b[0][0] for a, b in pairs),
                             same_top6=sum(a == b for a, b in pairs)))
     return reports
+
+
+class Connections:
+    """Change only socket lifetime for repeated, concurrent HTTP/1.1 requests."""
+
+    def __init__(self, port, count, reuse=True):
+        self.reuse = reuse
+        self.clients = [HTTPConnection(run.HOST, port, timeout=300) for _ in range(count)]
+        self.active = [None]*count
+        self.calls = [0]*count
+
+    def together(self, queries):
+        barrier = threading.Barrier(len(queries), timeout=20)
+        check(len(queries) == len(self.clients), "Unmatched client count")
+
+        def request(i):
+            conn = self.clients[i]
+            barrier.wait()
+            body = json.dumps(queries[i], ensure_ascii=False).encode()
+            if self.calls[i] and self.reuse:
+                check(conn.sock is self.active[i], "Unexpected HTTP connection change before request")
+            conn.request("POST", "/completion", body=body, headers={"Content-Type": "application/json"})
+            check(conn.sock is not None, "Missing HTTP socket")
+            if self.calls[i]:
+                check((conn.sock is self.active[i]) == self.reuse, "Unexpected HTTP connection change")
+            self.active[i] = conn.sock
+            with conn.getresponse() as response:
+                check(response.status == 200, "HTTP request failed")
+                result = json.load(response)
+            if not self.reuse:
+                conn.close()
+            self.calls[i] += 1
+            return result
+
+        with ThreadPoolExecutor(max_workers=len(queries)) as pool:
+            return list(pool.map(request, range(len(queries))))
+
+    def close(self):
+        for client in self.clients:
+            client.close()
+
+
+def sample_clients(base, inputs, clients=None):
+    """Issue separate, pinned HTTP requests behind one client-side barrier."""
+    queries = [resident.request(i, row, 1) for i, row in enumerate(inputs)]
+    start = time.perf_counter()
+    replies = clients.together(queries) if clients else together(base, queries)
+    elapsed = round(1000*(time.perf_counter()-start), 3)
+    return elapsed, [resident.result(q, r) for q, r in zip(queries, replies, strict=True)]
 
 
 def sample(base, inputs):
@@ -172,6 +246,7 @@ def suffixes(base, slots, pattern):
 
 
 def execute(a):
+    check(not (a.reuse_connection or a.fresh_connection) or a.separate, "Direct HTTP mode requires --separate")
     check(a.change_slot is None or a.change_slot in range(a.slots), "Change slot out of range")
     check_idle()
     with socket.socket() as sock:
@@ -183,18 +258,17 @@ def execute(a):
     cmd[cmd.index("--ctx-checkpoints")+1] = str(a.checkpoints)
     if a.keep_idle:
         cmd.append("--no-cache-idle-slots")
-    if a.no_batch_gemm:
-        env["CODER_B390_NO_BATCH_GEMM"] = "1"
-    if a.no_queue_reuse:
-        env["CODER_B390_NO_QUEUE_REUSE"] = "1"
+    overrides = batch_options(env, a)
+    if a.separate:
+        env["CODER_B390_TRACE_QUEUE"] = "1"
     run.validate_files(cmd, full=True)
     run.validate_parallel(cmd)
     a.out.mkdir(parents=True, exist_ok=False)
     data = dict(profile="b390", runtime=run.runtime_version(cmd[0]), files=binary_id(Path(cmd[0])),
                 slots=a.slots, target="spellbreak", length=a.length, rounds=a.rounds, keep_idle=a.keep_idle,
-                no_batch_gemm=a.no_batch_gemm, checkpoints=a.checkpoints, dense_kv=a.dense_kv,
-                no_queue_reuse=a.no_queue_reuse, change_slot=a.change_slot, pattern=a.pattern,
-                cases=[], complete=False)
+                **overrides, checkpoints=a.checkpoints, dense_kv=a.dense_kv,
+                change_slot=a.change_slot, pattern=a.pattern,
+                separate=a.separate, cases=[], complete=False)
     if a.gpu_memory:
         data["gpu_process"] = {}
 
@@ -203,7 +277,12 @@ def execute(a):
 
     save()
     try:
-        with service(cmd, env, a.out/"server.log", data) as (_, base):
+        direct = a.reuse_connection or a.fresh_connection
+        pool = closing(Connections(port, a.slots, a.reuse_connection)) if direct else nullcontext()
+        with service(cmd, env, a.out/"server.log", data) as (_, base), pool as clients:
+            if clients:
+                data["http_mode"] = "reuse" if clients.reuse else "fresh"
+                data["socket_calls"] = clients.calls
             histories = [resident.history(base, a.length, i) for i in range(a.slots)]
             if a.change_slot is not None:
                 h = histories[a.change_slot]
@@ -214,18 +293,20 @@ def execute(a):
                     for i, history in enumerate(histories):
                         offset = len(history) - a.length - 11*i
                         history.extend(blocks[i][offset:offset+widths[i]])
-                ms, rows = sample(base, histories)
+                # A slow cold prefill can leave earlier slots idle beyond the
+                # keep-alive timeout. Only control the subsequent requests.
+                follow = clients if turn != -2 else None
+                ms, rows = sample_clients(base, histories, follow) if a.separate else sample(base, histories)
                 data["cases"].append(dict(turn=turn, width=n, ms=ms, rows=rows))
                 if turn < 0 or len(data["cases"]) % len(WIDTHS) == 1:
                     print(turn, n, ms, [r["prompt"] for r in rows], flush=True)
                     save()
-        log = (a.out/"server.log").read_text(encoding="utf-8", errors="replace")
-        data["dispatch"] = dict(
-            saves=log.count("saving prompt with length"),
-            restores=log.count("prompt cache restore took"),
-            batch_gemm=sorted(set(re.findall(r"B390 batch GEMM (\w+) n=", log))),
-            retained=log.count("B390 queued continuation"),
-        )
+        trace = data["dispatch"]
+        idle = trace.get("idle_cache", dict(saves=0, restores=0, retained=0))
+        data["dispatch"] = dict(**idle, batch_gemm=trace.get("batch_gemm", []))
+        data["dispatch"]["merged"] = trace.get("short_turns", 0)
+        data["dispatch"]["after"] = trace.get("idle_pending", [])
+        data["dispatch"]["waits"] = trace.get("arrival_trace", [])
         result = compare([dict(data, complete=True)])
         data["complete"] = True
         print(json.dumps(result))
@@ -239,17 +320,20 @@ def main():
     action.add_argument("--out", type=Path)
     action.add_argument("--compare", type=Path, nargs="+", help="recompute without starting the model")
     action.add_argument("--compare-peers", type=Path, nargs="+", help="verify other rows after --change-slot")
+    http = p.add_mutually_exclusive_group()
+    http.add_argument("--reuse-connection", action="store_true", help="keep each HTTP/1.1 socket after prefill")
+    http.add_argument("--fresh-connection", action="store_true", help="close each socket after every follow-up")
+    p.add_argument("--separate", action="store_true", help="barrier-started HTTP requests pinned to distinct slots")
     p.add_argument("--change-slot", type=int, help="reverse part of one history by logical index")
     p.add_argument("--pattern", choices=("code", "counter"), default="counter")
     p.add_argument("--dense-kv", action="store_true", help="use the earlier dense attention path")
-    p.add_argument("--no-queue-reuse", action="store_true", help="immediately save other idle slots")
+    add_batch_options(p)
     p.add_argument("--slots", type=int, choices=(2, 4), default=4)
     p.add_argument("--length", type=int, choices=(LENGTH, 4096, 8192), default=LENGTH)
     p.add_argument("--rounds", type=int, choices=range(1, 12), default=9)
     p.add_argument("--checkpoints", type=int, choices=(0, 6), default=0,
                    help="zero to keep the requested dispatch width, six to measure the launcher settings")
     p.add_argument("--keep-idle", action="store_true", help="keep all histories in active KV between calls")
-    p.add_argument("--no-batch-gemm", action="store_true", help="use the previous IQ3_S and Q3_K kernels")
     p.add_argument("--server", type=Path)
     p.add_argument("--gpu-memory", action="store_true")
     a = p.parse_args()

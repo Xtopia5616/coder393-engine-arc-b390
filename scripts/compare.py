@@ -13,12 +13,13 @@ import sys
 import tempfile
 import threading
 import time
-from urllib.request import build_opener, ProxyHandler, Request
+from urllib.request import Request
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from launcher import run
 from launcher.ram_guard import monitor
+from scripts.http_probe import connect_stats, local_opener
 from scripts.workloads import tasks, correct
 
 PROFILES = ("plain", "stock3", "stock6", "stock15", "b390")
@@ -85,6 +86,35 @@ def check(flag, message):
         raise ValueError(message)
 
 
+BATCH_KERNELS = {f"b390_{kind}cmi8_{w}": w for kind in ("", "q3k_") for w in (16, 32)}
+BATCH_KERNELS["b390_q4k_cmf_64x32"] = 32
+BATCH_SWITCHES = {
+    "no_batch_gemm": ("CODER_B390_NO_BATCH_GEMM", "use the previous matrix kernels"),
+    "no_queue_replay": ("CODER_B390_NO_QUEUE_REPLAY", "disable identical-prompt replay on the two-slot profile"),
+    "no_idle_recheck": ("CODER_B390_NO_IDLE_RECHECK", "skip admission after saving idle prompts"),
+    "no_queue_reuse": ("CODER_B390_NO_QUEUE_REUSE", "immediately save other idle slots"),
+    "no_arrival_window": ("CODER_B390_NO_ARRIVAL_WINDOW", "skip waiting for a warm peer to arrive"),
+    "no_short_turns": ("CODER_B390_NO_SHORT_TURNS", "restore the checkpoint split for short continuations"),
+    "no_draft_tail": ("CODER_B390_NO_DRAFT_TAIL", "do not pad final DFlash blocks on parallel profiles"),
+    "no_batch_attention": ("CODER_B390_NO_BATCH_ATTN", "use the previous split attention kernel"),
+    "no_fast_cancel": ("CODER_B390_NO_FAST_CANCEL", "use one-second HTTP disconnect checks"),
+    "no_shared_feedback": ("CODER_B390_NO_SHARED_FEEDBACK", "compare full shared draft windows against private timing"),
+}
+
+
+def add_batch_options(parser):
+    for key, (_, description) in BATCH_SWITCHES.items():
+        parser.add_argument("--" + key.replace("_", "-"), action="store_true", help=description)
+
+
+def batch_options(env, args):
+    overrides = {key: getattr(args, key) for key in BATCH_SWITCHES}
+    for key, disabled in overrides.items():
+        if disabled:
+            env[BATCH_SWITCHES[key][0]] = "1"
+    return overrides
+
+
 def cache_pack_mode(env, mode):
     if mode == "off":
         env["CODER_B390_NO_CACHE_PACK"] = "1"
@@ -98,13 +128,51 @@ def parallel_dispatch(log):
     """Read engine markers only. The resulting benchmark file contains no prompt text."""
     packed = False
     batches = tokens = mixed = 0
+    saves = restores = retained = replays = 0
+    kernels = set()
+    after = []
+    arrival_waits = []
+    short_turns = 0
+    draft_tails = 0
+    batch_attention = 0
     trims = removed = released = evicted = 0
     pack = dict(events=0, points=0, bytes=0, audited=0, restored=0, pack_us=0, unpack_us=0)
     by_slot = {}
     cache = None
     with log.open("r", encoding="utf8", errors="replace") as trace:
         for line in trace:
-            if "B390 compact prefill N_q=" in line:
+            if "B390 batch GEMM " in line:
+                m = re.search(r"B390 batch GEMM (\w+) n=(\d+)\b", line)
+                limit = BATCH_KERNELS.get(m[1], 0) if m else 0
+                check(m is not None and limit//2 < int(m[2]) <= limit, "Invalid B390 batch width")
+                kernels.add(m[1])
+            elif "B390 arrival wait=" in line:
+                m = re.search(r"B390 arrival wait=(\d+) ready=([01])", line)
+                check(m is not None, "Missing coalescing time")
+                arrival_waits.append([int(m[1]), int(m[2])])
+            elif "B390 short turn suffix=" in line:
+                short_turns += 1
+            elif "B390 draft tail proposed=" in line:
+                m = re.search(r"B390 draft tail proposed=(\d+) keep=(\d+) left=(\d+)", line)
+                check(m is not None, "Missing draft limits")
+                proposed, keep, left = map(int, m.groups())
+                check(3 <= left <= 6 and proposed <= 6 and keep == min(proposed, left-1), "Bad draft limits")
+                draft_tails += 1
+            elif "B390 batch attention n=" in line:
+                batch_attention += 1
+            elif "B390 queued replay" in line:
+                replays += 1
+            elif "B390 after idle save" in line:
+                m = re.search(r"B390 after idle save pending=(\d+)\b", line)
+                check(m is not None and int(m[1]) > 0, "Invalid post-save queue length")
+                after.append(int(m[1]))
+            elif "B390 queued continuation" in line:
+                retained += 1
+            elif "saving prompt with length" in line:
+                saves += 1
+            elif "prompt cache restore took" in line:
+                restores += 1
+            elif "B390 compact prefill N_q=" in line:
                 packed = True
             elif "B390 mixed prompt prefix=" in line:
                 # Graph reuse can serve more than one batch per construction.
@@ -149,6 +217,25 @@ def parallel_dispatch(log):
                         by_slot[slot[1]] = by_slot.get(slot[1], 0) + n
     result = dict(compact_prefill=packed, mixed_graphs=mixed, deferred_batches=batches, deferred_tokens=tokens,
                   deferred_by_slot=by_slot)
+    if arrival_waits:
+        result["arrival_waits"] = len(arrival_waits)
+        result["arrival_trace"] = arrival_waits
+    if short_turns:
+        result["short_turns"] = short_turns
+    if draft_tails:
+        result["draft_tails"] = draft_tails
+    if batch_attention:
+        result["batch_attention"] = batch_attention
+    if after:
+        result["idle_rechecks"] = len(after)
+        result["idle_pending"] = after
+    if kernels:
+        result["batch_gemm"] = sorted(kernels)
+    if replays:
+        check(replays <= retained, "Replays exceed queued continuations")
+        result["queue_replays"] = replays
+    if saves or restores or retained:
+        result["idle_cache"] = dict(saves=saves, restores=restores, retained=retained)
     if cache is not None:
         result["prompt_cache"] = cache
     if cache is not None or trims or evicted or pack["events"] or pack["restored"]:
@@ -166,6 +253,7 @@ def service(cmd, env, log, info):
     end = threading.Event()
     errors = []
     start = clock()
+    initial_retries, initial_ns = connect_stats()
     with run.exclusive_server(), monitor(stats=info) as sample, log.open("xb") as out:
         sample()
         run.prepare_cache(cmd)
@@ -186,7 +274,7 @@ def service(cmd, env, log, info):
         watcher.start()
         try:
             base = f"http://127.0.0.1:{cmd[cmd.index('--port')+1]}"
-            client = build_opener(ProxyHandler({}))
+            client = local_opener()
             while True:
                 if proc.poll() is not None or clock() - start > 240:
                     raise RuntimeError(f"Startup failed. Check {log}")
@@ -228,11 +316,28 @@ def service(cmd, env, log, info):
                     proc.wait(timeout=15)
                 end.set()
                 watcher.join()
+            attempts, delay = connect_stats()
+            count = attempts - initial_retries
+            if count:
+                info["connect_retries"] = count
+                info["connect_retry_ms"] = round((delay - initial_ns)/1e6, 3)
+                print("Local TCP handshakes retried before HTTP send:", count, flush=True)
             if errors:
                 raise errors[0]
     check(proc.returncode == 0, "Nonzero server exit")
     if info.get("slots", 1) > 1 and info.get("profile") == "b390":
-        info["dispatch"] = parallel_dispatch(log)
+        trace = info["dispatch"] = parallel_dispatch(log)
+        check(not (info.get("no_batch_gemm") and trace.get("batch_gemm")), "Unexpected optimized batch")
+        check(not (info.get("no_queue_reuse") and trace.get("idle_cache", {}).get("retained")),
+              "Unexpected queued continuation")
+        check(not ((info.get("no_idle_recheck") or info.get("no_queue_reuse")) and trace.get("idle_rechecks")),
+              "Unexpected post-save admissions")
+        check(not trace.get("queue_replays") or (info.get("slots") == 2 and not info.get("no_queue_replay")),
+              "Unexpected queued replay")
+        check(not ((info.get("no_arrival_window") or info.get("no_queue_reuse")) and trace.get("arrival_waits")), "Unexpected coalescing wait")
+        check(not (info.get("no_short_turns") and trace.get("short_turns")), "Unexpected short turn")
+        check(not (info.get("no_draft_tail") and trace.get("draft_tails")), "Unexpected draft tail")
+        check(not (info.get("no_batch_attention") and trace.get("batch_attention")), "Unexpected batch attention")
 
 
 def payload_for(case):

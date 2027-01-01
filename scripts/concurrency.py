@@ -11,14 +11,15 @@ import sys
 import threading
 import time
 from urllib.parse import urlsplit
-from urllib.request import build_opener, ProxyHandler, Request
+from urllib.request import Request
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from launcher import run
-from scripts.compare import (binary_id, cache_pack_mode, check, check_idle, clock, digest, measure,
-                             payload_for, save_report, service)
+from scripts.compare import (add_batch_options, batch_options, binary_id, cache_pack_mode, check, check_idle,
+                             clock, digest, measure, payload_for, save_report, service)
 from scripts.workloads import tasks, correct
+from scripts.http_probe import client_for
 from scripts.probe_slots import probe, prefix_probe, growth_probe, fold_probe, post, together, validate
 from scripts.peer_isolation import probe as probe_peers
 from scripts.staggered import probe as probe_staggered
@@ -179,7 +180,7 @@ def burst(base, group, repeat, show_failures=False, *, reverse=False):
     gate = threading.Barrier(len(names), action=lambda: start.append(clock()), timeout=20)
 
     def worker(name):
-        client = build_opener(ProxyHandler({}))
+        client = client_for(base)
         gate.wait()
         begin = clock()
         answer = []
@@ -259,7 +260,7 @@ def disconnect_after(base, log, payload, wait):
 
 def cancellation(base, log):
     """Disconnect a donor while its peer waits, then reuse both slots."""
-    client = build_opener(ProxyHandler({}))
+    client = client_for(base)
     with ThreadPoolExecutor(max_workers=1) as pool:
         peer = None
 
@@ -350,6 +351,7 @@ def params(args, port):
     if args.keep_checkpoints:
         env["CODER_B390_KEEP_CHECKPOINTS"] = "1"
     cache_pack_mode(env, args.cache_pack)
+    overrides = batch_options(env, args)
     if args.separate_turns:
         env["CODER_V51_COMPACT_TURNS"] = "0"
     if args.couple_copy:
@@ -415,6 +417,7 @@ def execute(args):
                 keep_idle="--no-cache-idle-slots" in cmd, keep_siblings=args.keep_siblings,
                 keep_checkpoints=args.keep_checkpoints, separate_turns=args.separate_turns,
                 cache_pack=args.cache_pack, couple_copy=args.couple_copy,
+                **overrides,
                 evict_system=args.evict_system,
                 qmax=args.qmax, reference_attention=args.reference_attention, dense=args.dense, share=args.share,
                 compact_prefill="CODER_B390_PREFILL_ROWS" in env, cold_tail="CODER_B390_COLD_TAIL" in env,
@@ -504,6 +507,7 @@ def parser():
     p.add_argument("--keep-idle", action="store_true", help="keep idle slots in unified KV between calls")
     p.add_argument("--keep-siblings", action="store_true", help="keep similar prompts as separate RAM entries")
     p.add_argument("--keep-checkpoints", action="store_true", help="keep all checkpoints in RAM snapshots")
+    add_batch_options(p)
     p.add_argument("--cache-pack", choices=("auto", "off", "audit"), default="auto",
                    help="benchmark the normal policy, disable packing or check every encoded checkpoint byte")
     p.add_argument("--separate-turns", action="store_true", help="keep the final checkpoint split for short suffixes")

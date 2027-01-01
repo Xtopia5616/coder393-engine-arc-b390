@@ -24,6 +24,70 @@ def example(slots=2, rounds=1, change_slot=None):
 
 
 class BatchProbeTest(unittest.TestCase):
+    def test_connection_counters(self):
+        d = example()
+        d.update(separate=True, http_mode="reuse", socket_calls=[len(d["cases"])-1]*2)
+        self.assertEqual(probe.compare([d])[0]["http_mode"], "reuse")
+        for flags in [dict(separate=False), dict(socket_calls=None), dict(http_mode="bad"), dict(socket_calls=[21]),
+                      dict(socket_calls=[21, 22]), dict(socket_calls=[20.0, 20])]:
+            with self.subTest(flags=flags), self.assertRaisesRegex(ValueError, "connection counts"):
+                probe.compare([dict(d, **flags)])
+
+    def test_reused_connections_fail_if_a_socket_changes(self):
+        from io import BytesIO
+        from unittest.mock import Mock
+        def reply():
+            body = BytesIO(b'{"ok": true}')
+            body.status = 200
+            return body
+
+        clients = [Mock(), Mock()]
+        for c in clients:
+            c.getresponse.side_effect = reply
+        with patch.object(probe, "HTTPConnection", side_effect=clients):
+            pool = probe.Connections(8093, 2)
+            try:
+                for _ in range(2):
+                    self.assertEqual(pool.together([{}, {}]), [{"ok": True}]*2)
+                self.assertEqual(pool.calls, [2, 2])
+                clients[0].sock = object()
+                with self.assertRaisesRegex(ValueError, "connection change"):
+                    pool.together([{}, {}])
+                self.assertEqual(clients[0].request.call_count, 2)
+            finally:
+                pool.close()
+        for c in clients:
+            c.close.assert_called_once_with()
+
+    def test_fresh_connections_are_closed_once_per_reply(self):
+        from io import BytesIO
+        from unittest.mock import Mock
+        def reply():
+            body = BytesIO(b"{}")
+            body.status = 200
+            return body
+
+        conn = Mock()
+        conn.getresponse.side_effect = reply
+        with patch.object(probe, "HTTPConnection", return_value=conn):
+            pool = probe.Connections(8093, 1, reuse=False)
+            try:
+                for _ in range(2):
+                    conn.sock = object()
+                    pool.together([{}])
+                self.assertEqual(pool.calls, [2])
+                self.assertEqual(conn.close.call_count, 2)
+                with self.assertRaisesRegex(ValueError, "connection change"):
+                    pool.together([{}])
+            finally:
+                pool.close()
+
+    def test_require_separate_clients(self):
+        from argparse import Namespace
+        for reuse in [True, False]:
+            with self.assertRaisesRegex(ValueError, "requires --separate"):
+                probe.execute(Namespace(reuse_connection=reuse, fresh_connection=not reuse, separate=False))
+
     def test_plan_fits_local_attention_window(self):
         for slots in (2, 4):
             initial, *rows = probe.plan(slots, 11)

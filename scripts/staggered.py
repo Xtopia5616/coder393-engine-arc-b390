@@ -2,9 +2,9 @@
 from bisect import bisect_left
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier, Event
-from urllib.request import ProxyHandler, build_opener
 
 from scripts.compare import check, clock, measure
+from scripts.http_probe import client_for
 
 
 def gap_stats(times, at):
@@ -40,7 +40,7 @@ def one(base, names, cases, repeat):
     start = clock()
 
     def worker(slot):
-        client = build_opener(ProxyHandler({}))
+        client = client_for(base)
         ticks = stamps[slot]
 
         def on_chunk(at):

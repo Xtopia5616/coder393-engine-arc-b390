@@ -108,6 +108,67 @@ class PeerTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "partially filled"):
                 bench.cold_cancellation("test",None)
 
+    def test_all_batch_controls_are_diagnostic_and_opt_in(self):
+        parser = bench.parser()
+        base = ["--out", "unused", "--slots", "2"]
+        env = {}
+        clean = compare.batch_options(env, parser.parse_args(base))
+        self.assertEqual((env, any(clean.values())), ({}, False))
+        for k, (variable, _) in compare.BATCH_SWITCHES.items():
+            opts = compare.batch_options(env, parser.parse_args(base+["--"+k.replace("_", "-")]))
+            self.assertEqual([x for x, flag in opts.items() if flag], [k])
+            self.assertEqual(env, {variable: "1"})
+            env.clear()
+
+    def test_batch_log_counters(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root)/"server.log"
+            path.write_text("B390 short turn suffix=16\nB390 after idle save pending=3\nB390 after idle save pending=1\nB390 draft tail proposed=6 keep=3 left=4\nB390 arrival wait=99 ready=1\nB390 batch attention n=7\nB390 batch GEMM b390_q4k_cmf_64x32 n=28\n", encoding="utf8")
+            trace = compare.parallel_dispatch(path)
+            self.assertEqual(trace["short_turns"], 1)
+            self.assertEqual(trace["idle_rechecks"], 2)
+            self.assertEqual(trace["idle_pending"], [3, 1])
+            for suffix in ("0", "-1", "3x", ""):
+                path.write_text("B390 after idle save pending="+suffix+"\n", encoding="utf8")
+                with self.assertRaisesRegex(ValueError, "post-save"):
+                    compare.parallel_dispatch(path)
+            self.assertEqual(trace["draft_tails"], 1)
+            self.assertEqual(trace["arrival_waits"], 1)
+            self.assertEqual(trace["arrival_trace"], [[99, 1]])
+            self.assertEqual(trace["batch_attention"], 1)
+            self.assertEqual(trace["batch_gemm"], ["b390_q4k_cmf_64x32"])
+            for line in ("proposed=6 keep=3 left=3", "proposed=7 keep=4 left=5", "missing"):
+                path.write_text("B390 draft tail proposed="+line.removeprefix("proposed="), encoding="utf8")
+                with self.assertRaisesRegex(ValueError, "draft limits"):
+                    compare.parallel_dispatch(path)
+
+    def test_dispatch_counts_each_idle_transition_and_distinct_kernels(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root)/"server.log"
+            path.write_text("B390 batch GEMM b390_cmi8_16 n=9\n"
+                            "B390 batch GEMM b390_cmi8_16 n=14\n"
+                            "B390 batch GEMM b390_q3k_cmi8_32 n=32\n"
+                            "saving prompt with length 101\n"
+                            "prompt cache restore took 2 ms\n"
+                            "B390 queued continuation\nB390 queued replay\nB390 queued continuation\n", encoding="utf8")
+            trace = compare.parallel_dispatch(path)
+            self.assertEqual(trace["batch_gemm"], ["b390_cmi8_16", "b390_q3k_cmi8_32"])
+            self.assertEqual(trace["idle_cache"], dict(saves=1, restores=1, retained=2))
+            self.assertEqual(trace["queue_replays"], 1)
+            path.write_text("B390 queued replay\n", encoding="utf8")
+            with self.assertRaisesRegex(ValueError, "Replays exceed"):
+                compare.parallel_dispatch(path)
+            for label in ("other n=15", "b390_cmi8_32 n=16", "b390_q3k_cmi8_16 n=17"):
+                path.write_text("B390 batch GEMM "+label, encoding="utf8")
+                with self.assertRaisesRegex(ValueError, "batch width"):
+                    compare.parallel_dispatch(path)
+
+    def test_batch_comparison_overrides(self):
+        args = bench.parser().parse_args(["--out", "unused", "--slots", "4", "--no-batch-gemm", "--no-queue-reuse"])
+        env = {}
+        compare.batch_options(env, args)
+        self.assertEqual(env, {"CODER_B390_NO_BATCH_GEMM": "1", "CODER_B390_NO_QUEUE_REUSE": "1"})
+
     def test_dispatch_uses_observed_paths(self):
         with tempfile.TemporaryDirectory() as root:
             path = Path(root)/"server.log"
@@ -647,7 +708,7 @@ class ConcurrentMeasurementTests(unittest.TestCase):
         self.assertEqual(row["output"], bench.digest(b"visible answer"))
         self.assertNotIn("visible",json.dumps(row))
         self.assertNotIn("hidden",json.dumps(row))
-        with patch.object(bench, "build_opener", return_value=client):
+        with patch.object(bench, "client_for", return_value=client):
             for display in (True,False):
                 stream = io.StringIO()
                 with redirect_stdout(stream):
@@ -694,6 +755,27 @@ class ConcurrentMeasurementTests(unittest.TestCase):
         batches = [dict(repeat=i-1,group="pair",wall_s=t/slots,sum_tps=10*slots/t,
                         rows=rows,failed=[],last_first_ms=100*t) for i,t in enumerate([500,7,3,6])]
         return dict(target="original",complete=True,total_ctx=131072,ctx=131072//slots,slots=slots,batches=batches)
+
+    def test_report_observed_slot_activity(self):
+        data = self.example(2)
+        self.assertNotIn("slot_activity", report_parallel.compare([data])["runs"][0])
+        data["dispatch"] = dict(idle_cache=dict(saves=8, restores=7, retained=3),
+                                batch_gemm=["b390_cmi8_16"], short_turns=4)
+        report = report_parallel.compare([data])
+        self.assertEqual(report["runs"][0]["slot_activity"], dict(saves=8, restores=7, retained=3,
+                         batch_gemm=["b390_cmi8_16"], short_turns=4))
+        for key in ("no_batch_gemm", "no_short_turns", "no_queue_reuse"):
+            with self.assertRaises(ValueError):
+                report_parallel.compare([dict(data, **{key: True})])
+
+    def test_reject_invalid_slot_events(self):
+        for trace in (dict(idle_pending=[True], idle_rechecks=1), dict(idle_pending=[], idle_rechecks=1),
+                      dict(idle_rechecks=-1), dict(queue_replays=1), dict(queue_replays=-1), dict(queue_replays=True),
+                      dict(idle_cache={}), dict(idle_cache=dict(saves=False, restores=1, retained=0)),
+                      dict(short_turns=-1), dict(short_turns=True), dict(batch_gemm="name"),
+                      dict(batch_gemm=["b390_1", "b390_1"]), dict(batch_gemm=["b390_1\nextra"])):
+            with self.assertRaises(ValueError):
+                report_parallel.slot_activity(dict(dispatch=trace))
 
     def test_report_counts_graded_responses_and_excludes_warmup(self):
         a, b = self.example(1), self.example(2)

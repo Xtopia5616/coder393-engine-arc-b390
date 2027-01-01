@@ -177,6 +177,49 @@ def cache_activity(data):
     return result
 
 
+def slot_activity(data):
+    """Validate observed server events. Missing diagnostics do not imply zero activity."""
+    trace = data.get("dispatch", {})
+    result = {}
+    if "idle_cache" in trace:
+        idle = trace["idle_cache"]
+        keys = ("saves", "restores", "retained")
+        require(isinstance(idle, dict) and all(type(idle.get(k)) is int and idle[k] >= 0 for k in keys),
+                "Invalid idle cache counts")
+        require(not (idle["retained"] and data.get("no_queue_reuse")), "Unexpected queued continuation")
+        result.update({k: idle[k] for k in keys})
+    if "queue_replays" in trace:
+        require(type(trace["queue_replays"]) is int and 0 <= trace["queue_replays"] <= result.get("retained", 0),
+                "Replays exceed queued continuations")
+    if "batch_gemm" in trace:
+        kernels = trace["batch_gemm"]
+        require(isinstance(kernels, list) and all(isinstance(k, str) and
+                re.fullmatch(r"b390_[a-z0-9_]{1,48}", k) for k in kernels) and
+                kernels == sorted(set(kernels)), "Invalid batch kernels")
+        require(not (kernels and data.get("no_batch_gemm")), "Unexpected batch kernel")
+        result["batch_gemm"] = kernels
+    if "idle_pending" in trace:
+        pending = trace["idle_pending"]
+        require(isinstance(pending, list) and all(type(n) is int and n > 0 for n in pending) and
+                len(pending) == trace.get("idle_rechecks"), "Invalid post-save admissions")
+    require(not (trace.get("idle_rechecks") and data.get("no_queue_reuse")), "Disabled post-save admissions")
+    controls = {
+        "short_turns": "no_short_turns",
+        "idle_rechecks": "no_idle_recheck",
+        "queue_replays": "no_queue_replay",
+        "draft_tails": "no_draft_tail",
+        "arrival_waits": "no_arrival_window",
+        "batch_attention": "no_batch_attention",
+    }
+    for name, disabled in controls.items():
+        if name in trace:
+            count = trace[name]
+            require(type(count) is int and count >= 0, f"Invalid count for {name}")
+            require(not (count and data.get(disabled)), f"Contradictory control for {name}")
+            result[name] = count
+    return result
+
+
 def compare(runs):
     require(len(runs) > 0, "Provide one or more runs")
     output = {"target": runs[0]["target"], "total_ctx": runs[0]["total_ctx"], "runs": []}
@@ -224,6 +267,9 @@ def compare(runs):
                       cache_ram_mib=budget,
                       ready_s=run.get("ready_s"), min_free_mib=run.get("min_free_mib"),
                       repeats=len(measured), warmup_failed=warm_failures, groups={})
+        observed = slot_activity(run)
+        if observed:
+            result["slot_activity"] = observed
         activity = cache_activity(run)
         if activity is not None:
             result["cache_activity"] = activity
@@ -295,6 +341,10 @@ def render(report):
         warm = ", ".join(run["warmup_failed"]) or "none"
         print(f'- {run.get("runtime") or "-"}, {run["slots"]} slot(s), {run["passed"]}/{run["checked"]} passed, '
               f'{run["ungraded"]} ungraded, warm-up failures {warm} {checks}'.rstrip())
+        if "slot_activity" in run:
+            values = run["slot_activity"]
+            details = [f"{k}={','.join(v) if isinstance(v, list) else v}" for k,v in values.items()]
+            print("  + server log including warm-up, " + ", ".join(details))
         if "cache_activity" in run:
             row = run["cache_activity"]
             print(f'  + evicted {row["evicted"]} prompts')
