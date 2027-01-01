@@ -57,9 +57,18 @@ def check_tasks(data):
     for item, line in zip(data["cases"], data["tasks"], strict=True):
         check(len(line) == data["slots"] and min(line) > previous, "Unexpected launch order")
         previous = max(line)
-        for i, task in enumerate(line):
+        # The server log is indexed by physical slot, whereas an array
+        # response is indexed by input. A restored prompt may switch slots.
+        rows = item["rows"]
+        check(all(type(r["slot"]) is int for r in rows) and
+              sorted(r["slot"] for r in rows) == list(range(data["slots"])), "Missing or duplicate slot")
+        if data["mode"] != "mixed":
+            check([line[r["slot"]] for r in rows] == sorted(line), "Task does not match array index")
+        for r in rows:
+            slot = r["slot"]
+            task = line[slot]
             check(task not in owners, "Duplicate task")
-            owners[task] = (i, item["group"], item["rows"][i]["n"])
+            owners[task] = (slot, item["group"], r["n"])
     for slot, task, count, keep, left in data["tails"]:
         index, group, budget = owners[task]
         check(slot == index and budget >= 6 and left < budget and group != "forced", "Unexpected draft padding")
@@ -84,7 +93,9 @@ def verify(d):
         if turn >= 0:
             times.append(b["ms"])
         for i, (r, amount) in enumerate(zip(b["rows"], limits, strict=True)):
-            check(r["slot"] == i and r["n"] == amount, "Wrong sequence or number of returned tokens")
+            if d["mode"] == "mixed":
+                check(r["slot"] == i, "Pinned client switched slots")
+            check(r["n"] == amount, "Wrong number of returned tokens")
             check(r["cached"]+r["prompt"] == d["length"]+11*i and r["prompt"] >= 1, "Wrong input length")
             check(0 <= r["accepted"] <= r["proposed"] and r["accepted"] < amount, "Bad acceptance")
             check(r["input"] == inputs.setdefault(i, r["input"]), "Generated content fed back")
@@ -141,6 +152,10 @@ def experiment(a, base, data, save):
             replies = sorted(replies, key=lambda r:r["index"])
             check([r["index"] for r in replies] == list(range(n)), "Missing arrays")
         elapsed = round(1000*(time.perf_counter()-start), 3)
+        if a.mode != "mixed":
+            check(sorted(r["id_slot"] for r in replies) == list(range(n)), "Missing or duplicate slot")
+            for q, r in zip(qs, replies, strict=True):
+                q["id_slot"] = r["id_slot"]
         rows = [resident.result(q,r) for q,r in zip(qs,replies,strict=True)]
         if group == "forced":
             for i, r in enumerate(rows):

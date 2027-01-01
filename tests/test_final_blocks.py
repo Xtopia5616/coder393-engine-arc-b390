@@ -109,6 +109,28 @@ class FinalBlocks(unittest.TestCase):
                         return
         self.fail("No forced control")
 
+    def test_array_indices_can_move_but_must_match_task_ids(self):
+        data = get("u4-short-3")
+        case, line = data["cases"][2], data["tasks"][2]
+        rows = case["rows"]
+        self.assertEqual([r["n"] for r in rows], [3]*4)
+        original = GATED["verify"](data)
+        rows[1]["slot"], rows[2]["slot"] = 2, 1
+        with self.assertRaisesRegex(ValueError, "array index"):
+            GATED["verify"](data)
+        line[1], line[2] = line[2], line[1]
+        self.assertEqual(GATED["verify"](data), original)
+        rows[1]["slot"] = 1
+        with self.assertRaisesRegex(ValueError, "duplicate slot"):
+            GATED["verify"](data)
+
+    def test_pinned_clients_cannot_be_remapped(self):
+        data = get("u4-mixed-0")
+        a, b = data["cases"][0]["rows"][:2]
+        a["slot"], b["slot"] = b["slot"], a["slot"]
+        with self.assertRaisesRegex(ValueError, "Pinned client"):
+            GATED["verify"](data)
+
     def test_reject_padding_on_small_reply(self):
         bad = get("u2-short-3")
         for step, line in zip(bad["cases"], bad["tasks"], strict=True):
