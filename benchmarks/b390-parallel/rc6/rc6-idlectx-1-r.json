@@ -1,0 +1,398 @@
+{
+  "profile": "b390",
+  "version": "1.1.0-rc.6",
+  "runtime": "1.1.0-rc.6",
+  "slots": 2,
+  "cap": null,
+  "fixed": null,
+  "total_ctx": 131072,
+  "unified": true,
+  "expect_auto": true,
+  "cache_ram_mib": 1024,
+  "checkpoints": 6,
+  "keep_idle": false,
+  "keep_siblings": false,
+  "keep_checkpoints": false,
+  "separate_turns": false,
+  "cache_pack": "auto",
+  "couple_copy": false,
+  "no_batch_gemm": false,
+  "no_queue_replay": false,
+  "no_idle_recheck": false,
+  "no_queue_reuse": false,
+  "no_arrival_window": false,
+  "no_short_turns": false,
+  "no_draft_tail": false,
+  "no_batch_attention": false,
+  "no_fast_cancel": false,
+  "no_shared_feedback": false,
+  "evict_system": false,
+  "qmax": null,
+  "reference_attention": false,
+  "dense": false,
+  "share": true,
+  "compact_prefill": true,
+  "cold_tail": true,
+  "target": "spellbreak",
+  "complete": true,
+  "files": {
+    "llama-server.exe": "3175bfe884a3ff88c33a8531ca1a51e9f29c7b79c6baff4a5e096f59e61f74a5",
+    "llama-server-impl.dll": "537602fc24c1b9b95c8444f380ca6c4466336022fb7d1e0066ccc916fbdec5f5",
+    "llama-common.dll": "e59280a85b5880fd4531da00637df8e46d2f82fe88e8a7570a51a2e4983ae592",
+    "llama.dll": "b4d98d63f5955a1f876e438e9982d59edc99e7c82bdbfa97cd3d34498a1f119e",
+    "ggml.dll": "55c5c80fac5c34c1099d6f498ed811d91e56557fd02a7a9516569bc0559ed93a",
+    "ggml-base.dll": "4e7b05d924639f92aca617d425ef70543aabf4790134ba784b23ac353eee607f",
+    "ggml-cpu.dll": "9d936f2b50fd79d836785c26ff974d9768fd2061466d2630b6e2d60d582e3a55",
+    "ggml-vulkan.dll": "64cc56ca8462759ad8ba941948ffea95622cb842f5bb6c6f598fc51079e8b05d",
+    "mtmd.dll": "413756237a31a9db8995af7b72e7456a10ba8c563b009a0b80530dea05a1b514"
+  },
+  "batches": [
+    {
+      "group": "solo-chat-cache",
+      "repeat": 0,
+      "wall_s": 21.18114,
+      "sum_tps": 13.83,
+      "first_seen_ms": 17458.17,
+      "missing_first": 0,
+      "median_first_ms": 17458.17,
+      "last_first_ms": 17458.17,
+      "cache_hit_pct": 0.0,
+      "failed": [
+        "chat-cache-invoice"
+      ],
+      "rows": [
+        {
+          "name": "chat-cache-invoice",
+          "group": "chat",
+          "request": "bf8a776a604b3b71b196a083e10679abb85201016dfa1841ba750a0cffdc51f1",
+          "output": "92f3cf1e7a507af1ef5ad0fe2492c053f6ab9d1b525d6845ef933f2a7083fe6d",
+          "ok": false,
+          "n": 293,
+          "stop": "stop",
+          "cached": 0,
+          "prompt": 8648,
+          "pp_ms": 13152.17,
+          "decode_ms": 7955.225,
+          "first_ms": 17458.17,
+          "wall_ms": 21177.97,
+          "accepted": 250,
+          "proposed": 315,
+          "offset_ms": 0.0,
+          "end_ms": 21181.14
+        }
+      ]
+    },
+    {
+      "group": "solo-chat-long",
+      "repeat": 0,
+      "wall_s": 16.65566,
+      "sum_tps": 3.18,
+      "first_seen_ms": 16655.14,
+      "missing_first": 0,
+      "median_first_ms": 16655.14,
+      "last_first_ms": 16655.14,
+      "cache_hit_pct": 0.0,
+      "failed": [],
+      "rows": [
+        {
+          "name": "chat-key0",
+          "group": "chat",
+          "request": "65cea126a1887f78faacc70b16531c182142b8470af6ca785ccbe6aaa035cee1",
+          "output": "26daf00f80ffffc8536d5ba00c615b6538ffa8e1027afb61e19b8abfa80b443a",
+          "ok": true,
+          "n": 53,
+          "stop": "stop",
+          "cached": 0,
+          "prompt": 9656,
+          "pp_ms": 13953.971,
+          "decode_ms": 2615.024,
+          "first_ms": 16655.13,
+          "wall_ms": 16655.36,
+          "accepted": 36,
+          "proposed": 96,
+          "offset_ms": 0.01,
+          "end_ms": 16655.66
+        }
+      ]
+    },
+    {
+      "group": "solo-chat-follow",
+      "repeat": 0,
+      "wall_s": 3.61851,
+      "sum_tps": 15.75,
+      "first_seen_ms": 3455.15,
+      "missing_first": 0,
+      "median_first_ms": 3455.15,
+      "last_first_ms": 3455.15,
+      "cache_hit_pct": 99.8,
+      "failed": [],
+      "rows": [
+        {
+          "name": "chat-key2",
+          "group": "chat",
+          "request": "d479601cc079d01fff9e751403a0c4d2c588b2946d87e9c9e775f2601d9a6f53",
+          "output": "490a17ea97be111a2ccc522774b564e95870c98ea88155707cff335724475608",
+          "ok": true,
+          "n": 57,
+          "stop": "stop",
+          "cached": 9657,
+          "prompt": 19,
+          "pp_ms": 754.879,
+          "decode_ms": 2838.603,
+          "first_ms": 3455.15,
+          "wall_ms": 3617.47,
+          "accepted": 39,
+          "proposed": 102,
+          "offset_ms": 0.0,
+          "end_ms": 3618.51
+        }
+      ]
+    },
+    {
+      "group": "solo-chat-cache",
+      "repeat": 1,
+      "wall_s": 7.52034,
+      "sum_tps": 38.96,
+      "first_seen_ms": 3703.33,
+      "missing_first": 0,
+      "median_first_ms": 3703.33,
+      "last_first_ms": 3703.33,
+      "cache_hit_pct": 99.95,
+      "failed": [
+        "chat-cache-invoice"
+      ],
+      "rows": [
+        {
+          "name": "chat-cache-invoice",
+          "group": "chat",
+          "request": "bf8a776a604b3b71b196a083e10679abb85201016dfa1841ba750a0cffdc51f1",
+          "output": "92f3cf1e7a507af1ef5ad0fe2492c053f6ab9d1b525d6845ef933f2a7083fe6d",
+          "ok": false,
+          "n": 293,
+          "stop": "stop",
+          "cached": 8644,
+          "prompt": 4,
+          "pp_ms": 205.068,
+          "decode_ms": 7226.851,
+          "first_ms": 3703.33,
+          "wall_ms": 7519.36,
+          "accepted": 250,
+          "proposed": 315,
+          "offset_ms": 0.0,
+          "end_ms": 7520.34
+        }
+      ]
+    },
+    {
+      "group": "solo-chat-long",
+      "repeat": 1,
+      "wall_s": 2.9073,
+      "sum_tps": 18.23,
+      "first_seen_ms": 2906.71,
+      "missing_first": 0,
+      "median_first_ms": 2906.71,
+      "last_first_ms": 2906.71,
+      "cache_hit_pct": 99.96,
+      "failed": [],
+      "rows": [
+        {
+          "name": "chat-key0",
+          "group": "chat",
+          "request": "65cea126a1887f78faacc70b16531c182142b8470af6ca785ccbe6aaa035cee1",
+          "output": "26daf00f80ffffc8536d5ba00c615b6538ffa8e1027afb61e19b8abfa80b443a",
+          "ok": true,
+          "n": 53,
+          "stop": "stop",
+          "cached": 9652,
+          "prompt": 4,
+          "pp_ms": 200.321,
+          "decode_ms": 2637.293,
+          "first_ms": 2906.71,
+          "wall_ms": 2907.13,
+          "accepted": 36,
+          "proposed": 96,
+          "offset_ms": 0.0,
+          "end_ms": 2907.3
+        }
+      ]
+    },
+    {
+      "group": "solo-chat-follow",
+      "repeat": 1,
+      "wall_s": 2.19918,
+      "sum_tps": 18.64,
+      "first_seen_ms": 2198.8,
+      "missing_first": 0,
+      "median_first_ms": 2198.8,
+      "last_first_ms": 2198.8,
+      "cache_hit_pct": 99.8,
+      "failed": [],
+      "rows": [
+        {
+          "name": "chat-key2",
+          "group": "chat",
+          "request": "d479601cc079d01fff9e751403a0c4d2c588b2946d87e9c9e775f2601d9a6f53",
+          "output": "490a17ea97be111a2ccc522774b564e95870c98ea88155707cff335724475608",
+          "ok": true,
+          "n": 41,
+          "stop": "stop",
+          "cached": 9657,
+          "prompt": 19,
+          "pp_ms": 550.514,
+          "decode_ms": 1626.494,
+          "first_ms": 2198.8,
+          "wall_ms": 2199.01,
+          "accepted": 30,
+          "proposed": 60,
+          "offset_ms": 0.0,
+          "end_ms": 2199.18
+        }
+      ]
+    },
+    {
+      "group": "solo-chat-cache",
+      "repeat": 2,
+      "wall_s": 8.13795,
+      "sum_tps": 35.88,
+      "first_seen_ms": 4353.98,
+      "missing_first": 0,
+      "median_first_ms": 4353.98,
+      "last_first_ms": 4353.98,
+      "cache_hit_pct": 99.95,
+      "failed": [
+        "chat-cache-invoice"
+      ],
+      "rows": [
+        {
+          "name": "chat-cache-invoice",
+          "group": "chat",
+          "request": "bf8a776a604b3b71b196a083e10679abb85201016dfa1841ba750a0cffdc51f1",
+          "output": "92f3cf1e7a507af1ef5ad0fe2492c053f6ab9d1b525d6845ef933f2a7083fe6d",
+          "ok": false,
+          "n": 292,
+          "stop": "stop",
+          "cached": 8644,
+          "prompt": 4,
+          "pp_ms": 182.572,
+          "decode_ms": 7857.58,
+          "first_ms": 4353.98,
+          "wall_ms": 8136.97,
+          "accepted": 245,
+          "proposed": 339,
+          "offset_ms": 0.0,
+          "end_ms": 8137.95
+        }
+      ]
+    },
+    {
+      "group": "solo-chat-long",
+      "repeat": 2,
+      "wall_s": 3.09603,
+      "sum_tps": 17.12,
+      "first_seen_ms": 3095.47,
+      "missing_first": 0,
+      "median_first_ms": 3095.47,
+      "last_first_ms": 3095.47,
+      "cache_hit_pct": 99.96,
+      "failed": [],
+      "rows": [
+        {
+          "name": "chat-key0",
+          "group": "chat",
+          "request": "65cea126a1887f78faacc70b16531c182142b8470af6ca785ccbe6aaa035cee1",
+          "output": "26daf00f80ffffc8536d5ba00c615b6538ffa8e1027afb61e19b8abfa80b443a",
+          "ok": true,
+          "n": 53,
+          "stop": "stop",
+          "cached": 9652,
+          "prompt": 4,
+          "pp_ms": 177.602,
+          "decode_ms": 2848.427,
+          "first_ms": 3095.47,
+          "wall_ms": 3095.88,
+          "accepted": 35,
+          "proposed": 102,
+          "offset_ms": 0.0,
+          "end_ms": 3096.03
+        }
+      ]
+    },
+    {
+      "group": "solo-chat-follow",
+      "repeat": 2,
+      "wall_s": 2.22587,
+      "sum_tps": 17.97,
+      "first_seen_ms": 2224.52,
+      "missing_first": 0,
+      "median_first_ms": 2224.52,
+      "last_first_ms": 2224.52,
+      "cache_hit_pct": 99.8,
+      "failed": [],
+      "rows": [
+        {
+          "name": "chat-key2",
+          "group": "chat",
+          "request": "d479601cc079d01fff9e751403a0c4d2c588b2946d87e9c9e775f2601d9a6f53",
+          "output": "490a17ea97be111a2ccc522774b564e95870c98ea88155707cff335724475608",
+          "ok": true,
+          "n": 40,
+          "stop": "stop",
+          "cached": 9657,
+          "prompt": 19,
+          "pp_ms": 548.15,
+          "decode_ms": 1653.593,
+          "first_ms": 2224.52,
+          "wall_ms": 2224.71,
+          "accepted": 29,
+          "proposed": 60,
+          "offset_ms": 0.0,
+          "end_ms": 2225.87
+        }
+      ]
+    }
+  ],
+  "gpu_process": {
+    "samples": 67,
+    "first": {
+      "shared_bytes": 16317423616,
+      "dedicated_bytes": 0,
+      "committed_bytes": 16317423616
+    },
+    "peak": {
+      "shared_bytes": 16574767104,
+      "dedicated_bytes": 0,
+      "committed_bytes": 16574767104
+    },
+    "interval_s": 1
+  },
+  "min_free_mib": 1829,
+  "ready_s": 20.488,
+  "ctx": 65536,
+  "connect_retries": 1,
+  "connect_retry_ms": 1030.887,
+  "startup_connect_retries": 1,
+  "startup_connect_retry_ms": 1030.887,
+  "dispatch": {
+    "compact_prefill": true,
+    "mixed_graphs": 0,
+    "deferred_batches": 0,
+    "deferred_tokens": 0,
+    "deferred_by_slot": {},
+    "batch_attention": 1,
+    "batch_gemm": [
+      "b390_cmi8_16",
+      "b390_q3k_cmi8_16"
+    ],
+    "idle_cache": {
+      "saves": 5,
+      "restores": 4,
+      "retained": 0
+    },
+    "prompt_cache": {
+      "prompts_at_peak": 1,
+      "peak_mib": 170.284,
+      "limit_mib": 1024.0
+    },
+    "cache_evictions": 0
+  }
+}

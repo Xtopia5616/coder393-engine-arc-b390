@@ -134,14 +134,18 @@ def peer_inputs(base, project):
     return {name: rendered}
 
 
+def chat_payload(name):
+    limit = 1536 if name.startswith(CHAT_EDITS) else 512 if name.startswith("chat-key") else 256
+    return json.dumps(dict(messages=conversation(name), seed=42, cache_prompt=not name.startswith("chat-cold-"),
+                           temperature=0, reasoning_effort="low", max_tokens=limit, stream=True,
+                           stream_options={"include_usage": True}), ensure_ascii=False).encode()
+
+
 def chat(client, base, name, *, capture=None):
     _, expected = CHAT[name]
     cold = name.startswith("chat-cold-")
     work = name.startswith(CHAT_EDITS)
-    limit = 1536 if work else 512 if name.startswith("chat-key") else 256
-    body = json.dumps(dict(messages=conversation(name), seed=42, cache_prompt=not cold,
-                           temperature=0, reasoning_effort="low", max_tokens=limit, stream=True,
-                           stream_options={"include_usage": True}), ensure_ascii=False).encode()
+    body = chat_payload(name)
     req = Request(base + "/v1/chat/completions", data=body, headers={"Content-Type": "application/json"})
     start = clock()
     answer = ""
