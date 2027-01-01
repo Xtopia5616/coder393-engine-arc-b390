@@ -1,0 +1,134 @@
+{
+ "profile": "b390",
+ "runtime": "1.1.0-rc.6",
+ "files": {
+  "llama-server.exe": "3175bfe884a3ff88c33a8531ca1a51e9f29c7b79c6baff4a5e096f59e61f74a5",
+  "llama-server-impl.dll": "537602fc24c1b9b95c8444f380ca6c4466336022fb7d1e0066ccc916fbdec5f5",
+  "llama-common.dll": "e59280a85b5880fd4531da00637df8e46d2f82fe88e8a7570a51a2e4983ae592",
+  "llama.dll": "b4d98d63f5955a1f876e438e9982d59edc99e7c82bdbfa97cd3d34498a1f119e",
+  "ggml.dll": "55c5c80fac5c34c1099d6f498ed811d91e56557fd02a7a9516569bc0559ed93a",
+  "ggml-base.dll": "4e7b05d924639f92aca617d425ef70543aabf4790134ba784b23ac353eee607f",
+  "ggml-cpu.dll": "9d936f2b50fd79d836785c26ff974d9768fd2061466d2630b6e2d60d582e3a55",
+  "ggml-vulkan.dll": "64cc56ca8462759ad8ba941948ffea95622cb842f5bb6c6f598fc51079e8b05d",
+  "mtmd.dll": "413756237a31a9db8995af7b72e7456a10ba8c563b009a0b80530dea05a1b514"
+ },
+ "slots": 1,
+ "target": "spellbreak",
+ "complete": true,
+ "gpu_process": {
+  "samples": 4,
+  "first": {
+   "shared_bytes": 16276541440,
+   "dedicated_bytes": 0,
+   "committed_bytes": 16276541440
+  },
+  "peak": {
+   "shared_bytes": 16343904256,
+   "dedicated_bytes": 0,
+   "committed_bytes": 16343904256
+  },
+  "interval_s": 1
+ },
+ "min_free_mib": 2076,
+ "ready_s": 21.64,
+ "ctx": 131072,
+ "char": [
+  240,
+  160,
+  128,
+  128
+ ],
+ "lead": {
+  "id": 183,
+  "piece": [
+   240
+  ]
+ },
+ "plain": 70,
+ "rows": {
+  "partial": [
+   {
+    "slot": 0,
+    "tokens": [
+     183
+    ],
+    "ids": [
+     183
+    ],
+    "pieces": [
+     [
+      240
+     ]
+    ],
+    "counts": [
+     6
+    ]
+   }
+  ],
+  "ascii": [
+   {
+    "slot": 0,
+    "tokens": [
+     70
+    ],
+    "ids": [
+     70
+    ],
+    "pieces": [
+     [
+      90
+     ]
+    ],
+    "counts": [
+     6
+    ]
+   }
+  ],
+  "complete": [
+   {
+    "slot": 0,
+    "tokens": [
+     183,
+     254,
+     222,
+     222,
+     200001
+    ],
+    "ids": [
+     183,
+     254,
+     222,
+     222,
+     200001
+    ],
+    "pieces": [
+     [
+      240
+     ],
+     [
+      160
+     ],
+     [
+      128
+     ],
+     [
+      128
+     ],
+     []
+    ],
+    "counts": [
+     6,
+     6,
+     6,
+     6,
+     6
+    ]
+   }
+  ]
+ },
+ "scores": {
+  "partial": 1,
+  "ascii": 1,
+  "complete": 1
+ }
+}

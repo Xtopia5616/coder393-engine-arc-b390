@@ -1,0 +1,960 @@
+{
+  "profile": "b390",
+  "version": "1.1.0-rc.6",
+  "runtime": "1.1.0-rc.6",
+  "slots": 2,
+  "cap": null,
+  "fixed": null,
+  "total_ctx": 131072,
+  "unified": true,
+  "expect_auto": true,
+  "cache_ram_mib": 1024,
+  "checkpoints": 6,
+  "keep_idle": false,
+  "keep_siblings": false,
+  "keep_checkpoints": false,
+  "separate_turns": false,
+  "cache_pack": "auto",
+  "couple_copy": false,
+  "no_batch_gemm": false,
+  "no_queue_replay": false,
+  "no_idle_recheck": false,
+  "no_queue_reuse": false,
+  "no_arrival_window": false,
+  "no_short_turns": false,
+  "no_draft_tail": false,
+  "no_batch_attention": false,
+  "no_fast_cancel": false,
+  "no_shared_feedback": false,
+  "evict_system": false,
+  "qmax": null,
+  "reference_attention": false,
+  "dense": false,
+  "share": true,
+  "compact_prefill": true,
+  "cold_tail": true,
+  "target": "spellbreak",
+  "complete": true,
+  "files": {
+    "llama-server.exe": "3175bfe884a3ff88c33a8531ca1a51e9f29c7b79c6baff4a5e096f59e61f74a5",
+    "llama-server-impl.dll": "537602fc24c1b9b95c8444f380ca6c4466336022fb7d1e0066ccc916fbdec5f5",
+    "llama-common.dll": "e59280a85b5880fd4531da00637df8e46d2f82fe88e8a7570a51a2e4983ae592",
+    "llama.dll": "b4d98d63f5955a1f876e438e9982d59edc99e7c82bdbfa97cd3d34498a1f119e",
+    "ggml.dll": "55c5c80fac5c34c1099d6f498ed811d91e56557fd02a7a9516569bc0559ed93a",
+    "ggml-base.dll": "4e7b05d924639f92aca617d425ef70543aabf4790134ba784b23ac353eee607f",
+    "ggml-cpu.dll": "9d936f2b50fd79d836785c26ff974d9768fd2061466d2630b6e2d60d582e3a55",
+    "ggml-vulkan.dll": "64cc56ca8462759ad8ba941948ffea95622cb842f5bb6c6f598fc51079e8b05d",
+    "mtmd.dll": "413756237a31a9db8995af7b72e7456a10ba8c563b009a0b80530dea05a1b514"
+  },
+  "batches": [
+    {
+      "group": "short",
+      "repeat": 0,
+      "wall_s": 2.35702,
+      "sum_tps": 7.21,
+      "first_seen_ms": 1070.72,
+      "missing_first": 0,
+      "median_first_ms": 1345.24,
+      "last_first_ms": 1619.75,
+      "cache_hit_pct": 0.0,
+      "failed": [],
+      "rows": [
+        {
+          "name": "notice",
+          "group": "short",
+          "request": "8585dcc18e0e1560023ec300dcb6886e1863f877df033b8f370632b3cbdeb97f",
+          "output": "18037820e05f5db62eb45843b34022982b9d98ee03404760c86abd9299e31d6c",
+          "ok": true,
+          "stop": "word",
+          "n": 11,
+          "limit": 32,
+          "stop_marker": "newline",
+          "cached": 0,
+          "prompt": 129,
+          "pp_ms": 1065.107,
+          "decode_ms": 845.969,
+          "first_ms": 1069.54,
+          "wall_ms": 1916.44,
+          "accepted": 8,
+          "proposed": 12,
+          "offset_ms": 1.18,
+          "end_ms": 1917.76
+        },
+        {
+          "name": "ids",
+          "group": "short",
+          "request": "31cf5f45b9561477a8b0dc8bf56ac4b3ca080c568f1c3365da66f65ba069cd55",
+          "output": "de6d8a34d96c1424f0bce19510a8d9378f6e38bcc69b49e46fa4e73e0c41a737",
+          "ok": true,
+          "stop": "word",
+          "n": 6,
+          "limit": 24,
+          "stop_marker": "newline",
+          "cached": 0,
+          "prompt": 55,
+          "pp_ms": 905.008,
+          "decode_ms": 736.34,
+          "first_ms": 1619.74,
+          "wall_ms": 2356.39,
+          "accepted": 3,
+          "proposed": 12,
+          "offset_ms": 0.01,
+          "end_ms": 2357.02
+        }
+      ]
+    }
+  ],
+  "gpu_process": {
+    "samples": 135,
+    "first": {
+      "shared_bytes": 16317423616,
+      "dedicated_bytes": 0,
+      "committed_bytes": 16317423616
+    },
+    "peak": {
+      "shared_bytes": 16562536448,
+      "dedicated_bytes": 0,
+      "committed_bytes": 16562536448
+    },
+    "interval_s": 1
+  },
+  "min_free_mib": 1390,
+  "ready_s": 19.936,
+  "ctx": 65536,
+  "peer_primed": true,
+  "peers": {
+    "groups": [
+      {
+        "case": "chat-cold-invoice",
+        "slot": 0,
+        "step": 0,
+        "lengths": [
+          8648,
+          513
+        ],
+        "samples": 5,
+        "variants": 4,
+        "spread": 0.0,
+        "same_ranking": true,
+        "ok": true
+      },
+      {
+        "case": "chat-cold-invoice",
+        "slot": 0,
+        "step": 1,
+        "lengths": [
+          8649,
+          514
+        ],
+        "samples": 5,
+        "variants": 4,
+        "spread": 0.0,
+        "same_ranking": true,
+        "ok": true
+      },
+      {
+        "case": "chat-cold-invoice",
+        "slot": 1,
+        "step": 0,
+        "lengths": [
+          513,
+          8648
+        ],
+        "samples": 5,
+        "variants": 4,
+        "spread": 0.0,
+        "same_ranking": true,
+        "ok": true
+      },
+      {
+        "case": "chat-cold-invoice",
+        "slot": 1,
+        "step": 1,
+        "lengths": [
+          514,
+          8649
+        ],
+        "samples": 5,
+        "variants": 4,
+        "spread": 0.0,
+        "same_ranking": true,
+        "ok": true
+      }
+    ],
+    "missing": [],
+    "tolerance": 0.0001,
+    "steps": 2,
+    "ok": true,
+    "samples": [
+      {
+        "case": "chat-cold-invoice",
+        "input": "918e747fec6eadff7e4fd57b5d6bf74e8858014e89f0771dbc18c5c7c46919f8",
+        "peers": "36e0df3cdb800ba73dbd53460fa2bfa9a386ff70cf9efd14d800b8ed6a6e2992",
+        "step": 0,
+        "slot": 0,
+        "lengths": [
+          8648,
+          513
+        ],
+        "top": [
+          [
+            328,
+            -3.576279254957626e-07
+          ],
+          [
+            392,
+            -15.753984451293945
+          ],
+          [
+            22621,
+            -16.074541091918945
+          ],
+          [
+            38,
+            -16.6092586517334
+          ],
+          [
+            2599,
+            -17.056072235107422
+          ],
+          [
+            1154,
+            -17.535181045532227
+          ]
+        ]
+      },
+      {
+        "case": "chat-cold-invoice",
+        "input": "adbbab2945121673b04e258387e73ee0a545441f3a3cb7db95b5b99f251cd0b2",
+        "peers": "36e0df3cdb800ba73dbd53460fa2bfa9a386ff70cf9efd14d800b8ed6a6e2992",
+        "step": 1,
+        "slot": 0,
+        "lengths": [
+          8649,
+          514
+        ],
+        "top": [
+          [
+            19669,
+            -3.337865791763761e-06
+          ],
+          [
+            76976,
+            -12.618387222290039
+          ],
+          [
+            41,
+            -16.891502380371094
+          ],
+          [
+            40539,
+            -17.153379440307617
+          ],
+          [
+            200022,
+            -17.966049194335938
+          ],
+          [
+            508,
+            -18.54881477355957
+          ]
+        ]
+      },
+      {
+        "case": "chat-cold-invoice",
+        "input": "918e747fec6eadff7e4fd57b5d6bf74e8858014e89f0771dbc18c5c7c46919f8",
+        "peers": "eb1b7df6f451d93cad75bf49bbd26b72e31e1e18fa9e4bd8bc627e8762772d1c",
+        "step": 0,
+        "slot": 0,
+        "lengths": [
+          8648,
+          513
+        ],
+        "top": [
+          [
+            328,
+            -3.576279254957626e-07
+          ],
+          [
+            392,
+            -15.753984451293945
+          ],
+          [
+            22621,
+            -16.074541091918945
+          ],
+          [
+            38,
+            -16.6092586517334
+          ],
+          [
+            2599,
+            -17.056072235107422
+          ],
+          [
+            1154,
+            -17.535181045532227
+          ]
+        ]
+      },
+      {
+        "case": "chat-cold-invoice",
+        "input": "adbbab2945121673b04e258387e73ee0a545441f3a3cb7db95b5b99f251cd0b2",
+        "peers": "eb1b7df6f451d93cad75bf49bbd26b72e31e1e18fa9e4bd8bc627e8762772d1c",
+        "step": 1,
+        "slot": 0,
+        "lengths": [
+          8649,
+          514
+        ],
+        "top": [
+          [
+            19669,
+            -3.337865791763761e-06
+          ],
+          [
+            76976,
+            -12.618387222290039
+          ],
+          [
+            41,
+            -16.891502380371094
+          ],
+          [
+            40539,
+            -17.153379440307617
+          ],
+          [
+            200022,
+            -17.966049194335938
+          ],
+          [
+            508,
+            -18.54881477355957
+          ]
+        ]
+      },
+      {
+        "case": "chat-cold-invoice",
+        "input": "918e747fec6eadff7e4fd57b5d6bf74e8858014e89f0771dbc18c5c7c46919f8",
+        "peers": "d91fa9abeee80bc570505c7862282cf51797e88411bd57f9a9a2a1fb302b1374",
+        "step": 0,
+        "slot": 0,
+        "lengths": [
+          8648,
+          513
+        ],
+        "top": [
+          [
+            328,
+            -3.576279254957626e-07
+          ],
+          [
+            392,
+            -15.753984451293945
+          ],
+          [
+            22621,
+            -16.074541091918945
+          ],
+          [
+            38,
+            -16.6092586517334
+          ],
+          [
+            2599,
+            -17.056072235107422
+          ],
+          [
+            1154,
+            -17.535181045532227
+          ]
+        ]
+      },
+      {
+        "case": "chat-cold-invoice",
+        "input": "adbbab2945121673b04e258387e73ee0a545441f3a3cb7db95b5b99f251cd0b2",
+        "peers": "d91fa9abeee80bc570505c7862282cf51797e88411bd57f9a9a2a1fb302b1374",
+        "step": 1,
+        "slot": 0,
+        "lengths": [
+          8649,
+          514
+        ],
+        "top": [
+          [
+            19669,
+            -3.337865791763761e-06
+          ],
+          [
+            76976,
+            -12.618387222290039
+          ],
+          [
+            41,
+            -16.891502380371094
+          ],
+          [
+            40539,
+            -17.153379440307617
+          ],
+          [
+            200022,
+            -17.966049194335938
+          ],
+          [
+            508,
+            -18.54881477355957
+          ]
+        ]
+      },
+      {
+        "case": "chat-cold-invoice",
+        "input": "918e747fec6eadff7e4fd57b5d6bf74e8858014e89f0771dbc18c5c7c46919f8",
+        "peers": "8ba32ef1b7e89340ce2c5bcb52f95234df894561924cd87f5569b53b30d6e436",
+        "step": 0,
+        "slot": 0,
+        "lengths": [
+          8648,
+          513
+        ],
+        "top": [
+          [
+            328,
+            -3.576279254957626e-07
+          ],
+          [
+            392,
+            -15.753984451293945
+          ],
+          [
+            22621,
+            -16.074541091918945
+          ],
+          [
+            38,
+            -16.6092586517334
+          ],
+          [
+            2599,
+            -17.056072235107422
+          ],
+          [
+            1154,
+            -17.535181045532227
+          ]
+        ]
+      },
+      {
+        "case": "chat-cold-invoice",
+        "input": "adbbab2945121673b04e258387e73ee0a545441f3a3cb7db95b5b99f251cd0b2",
+        "peers": "8ba32ef1b7e89340ce2c5bcb52f95234df894561924cd87f5569b53b30d6e436",
+        "step": 1,
+        "slot": 0,
+        "lengths": [
+          8649,
+          514
+        ],
+        "top": [
+          [
+            19669,
+            -3.337865791763761e-06
+          ],
+          [
+            76976,
+            -12.618387222290039
+          ],
+          [
+            41,
+            -16.891502380371094
+          ],
+          [
+            40539,
+            -17.153379440307617
+          ],
+          [
+            200022,
+            -17.966049194335938
+          ],
+          [
+            508,
+            -18.54881477355957
+          ]
+        ]
+      },
+      {
+        "case": "chat-cold-invoice",
+        "input": "918e747fec6eadff7e4fd57b5d6bf74e8858014e89f0771dbc18c5c7c46919f8",
+        "peers": "36e0df3cdb800ba73dbd53460fa2bfa9a386ff70cf9efd14d800b8ed6a6e2992",
+        "step": 0,
+        "slot": 0,
+        "lengths": [
+          8648,
+          513
+        ],
+        "top": [
+          [
+            328,
+            -3.576279254957626e-07
+          ],
+          [
+            392,
+            -15.753984451293945
+          ],
+          [
+            22621,
+            -16.074541091918945
+          ],
+          [
+            38,
+            -16.6092586517334
+          ],
+          [
+            2599,
+            -17.056072235107422
+          ],
+          [
+            1154,
+            -17.535181045532227
+          ]
+        ]
+      },
+      {
+        "case": "chat-cold-invoice",
+        "input": "adbbab2945121673b04e258387e73ee0a545441f3a3cb7db95b5b99f251cd0b2",
+        "peers": "36e0df3cdb800ba73dbd53460fa2bfa9a386ff70cf9efd14d800b8ed6a6e2992",
+        "step": 1,
+        "slot": 0,
+        "lengths": [
+          8649,
+          514
+        ],
+        "top": [
+          [
+            19669,
+            -3.337865791763761e-06
+          ],
+          [
+            76976,
+            -12.618387222290039
+          ],
+          [
+            41,
+            -16.891502380371094
+          ],
+          [
+            40539,
+            -17.153379440307617
+          ],
+          [
+            200022,
+            -17.966049194335938
+          ],
+          [
+            508,
+            -18.54881477355957
+          ]
+        ]
+      },
+      {
+        "case": "chat-cold-invoice",
+        "input": "918e747fec6eadff7e4fd57b5d6bf74e8858014e89f0771dbc18c5c7c46919f8",
+        "peers": "36e0df3cdb800ba73dbd53460fa2bfa9a386ff70cf9efd14d800b8ed6a6e2992",
+        "step": 0,
+        "slot": 1,
+        "lengths": [
+          513,
+          8648
+        ],
+        "top": [
+          [
+            328,
+            -7.152560215217818e-07
+          ],
+          [
+            392,
+            -14.41382884979248
+          ],
+          [
+            1797,
+            -16.32811164855957
+          ],
+          [
+            5787,
+            -16.683055877685547
+          ],
+          [
+            15074,
+            -16.944978713989258
+          ],
+          [
+            2236,
+            -17.151042938232422
+          ]
+        ]
+      },
+      {
+        "case": "chat-cold-invoice",
+        "input": "adbbab2945121673b04e258387e73ee0a545441f3a3cb7db95b5b99f251cd0b2",
+        "peers": "36e0df3cdb800ba73dbd53460fa2bfa9a386ff70cf9efd14d800b8ed6a6e2992",
+        "step": 1,
+        "slot": 1,
+        "lengths": [
+          514,
+          8649
+        ],
+        "top": [
+          [
+            19669,
+            -3.814704541582614e-06
+          ],
+          [
+            76976,
+            -12.587506294250488
+          ],
+          [
+            40539,
+            -15.281648635864258
+          ],
+          [
+            41,
+            -16.055688858032227
+          ],
+          [
+            200022,
+            -17.450565338134766
+          ],
+          [
+            508,
+            -17.55904197692871
+          ]
+        ]
+      },
+      {
+        "case": "chat-cold-invoice",
+        "input": "918e747fec6eadff7e4fd57b5d6bf74e8858014e89f0771dbc18c5c7c46919f8",
+        "peers": "eb1b7df6f451d93cad75bf49bbd26b72e31e1e18fa9e4bd8bc627e8762772d1c",
+        "step": 0,
+        "slot": 1,
+        "lengths": [
+          513,
+          8648
+        ],
+        "top": [
+          [
+            328,
+            -7.152560215217818e-07
+          ],
+          [
+            392,
+            -14.41382884979248
+          ],
+          [
+            1797,
+            -16.32811164855957
+          ],
+          [
+            5787,
+            -16.683055877685547
+          ],
+          [
+            15074,
+            -16.944978713989258
+          ],
+          [
+            2236,
+            -17.151042938232422
+          ]
+        ]
+      },
+      {
+        "case": "chat-cold-invoice",
+        "input": "adbbab2945121673b04e258387e73ee0a545441f3a3cb7db95b5b99f251cd0b2",
+        "peers": "eb1b7df6f451d93cad75bf49bbd26b72e31e1e18fa9e4bd8bc627e8762772d1c",
+        "step": 1,
+        "slot": 1,
+        "lengths": [
+          514,
+          8649
+        ],
+        "top": [
+          [
+            19669,
+            -3.814704541582614e-06
+          ],
+          [
+            76976,
+            -12.587506294250488
+          ],
+          [
+            40539,
+            -15.281648635864258
+          ],
+          [
+            41,
+            -16.055688858032227
+          ],
+          [
+            200022,
+            -17.450565338134766
+          ],
+          [
+            508,
+            -17.55904197692871
+          ]
+        ]
+      },
+      {
+        "case": "chat-cold-invoice",
+        "input": "918e747fec6eadff7e4fd57b5d6bf74e8858014e89f0771dbc18c5c7c46919f8",
+        "peers": "d91fa9abeee80bc570505c7862282cf51797e88411bd57f9a9a2a1fb302b1374",
+        "step": 0,
+        "slot": 1,
+        "lengths": [
+          513,
+          8648
+        ],
+        "top": [
+          [
+            328,
+            -7.152560215217818e-07
+          ],
+          [
+            392,
+            -14.41382884979248
+          ],
+          [
+            1797,
+            -16.32811164855957
+          ],
+          [
+            5787,
+            -16.683055877685547
+          ],
+          [
+            15074,
+            -16.944978713989258
+          ],
+          [
+            2236,
+            -17.151042938232422
+          ]
+        ]
+      },
+      {
+        "case": "chat-cold-invoice",
+        "input": "adbbab2945121673b04e258387e73ee0a545441f3a3cb7db95b5b99f251cd0b2",
+        "peers": "d91fa9abeee80bc570505c7862282cf51797e88411bd57f9a9a2a1fb302b1374",
+        "step": 1,
+        "slot": 1,
+        "lengths": [
+          514,
+          8649
+        ],
+        "top": [
+          [
+            19669,
+            -3.814704541582614e-06
+          ],
+          [
+            76976,
+            -12.587506294250488
+          ],
+          [
+            40539,
+            -15.281648635864258
+          ],
+          [
+            41,
+            -16.055688858032227
+          ],
+          [
+            200022,
+            -17.450565338134766
+          ],
+          [
+            508,
+            -17.55904197692871
+          ]
+        ]
+      },
+      {
+        "case": "chat-cold-invoice",
+        "input": "918e747fec6eadff7e4fd57b5d6bf74e8858014e89f0771dbc18c5c7c46919f8",
+        "peers": "8ba32ef1b7e89340ce2c5bcb52f95234df894561924cd87f5569b53b30d6e436",
+        "step": 0,
+        "slot": 1,
+        "lengths": [
+          513,
+          8648
+        ],
+        "top": [
+          [
+            328,
+            -7.152560215217818e-07
+          ],
+          [
+            392,
+            -14.41382884979248
+          ],
+          [
+            1797,
+            -16.32811164855957
+          ],
+          [
+            5787,
+            -16.683055877685547
+          ],
+          [
+            15074,
+            -16.944978713989258
+          ],
+          [
+            2236,
+            -17.151042938232422
+          ]
+        ]
+      },
+      {
+        "case": "chat-cold-invoice",
+        "input": "adbbab2945121673b04e258387e73ee0a545441f3a3cb7db95b5b99f251cd0b2",
+        "peers": "8ba32ef1b7e89340ce2c5bcb52f95234df894561924cd87f5569b53b30d6e436",
+        "step": 1,
+        "slot": 1,
+        "lengths": [
+          514,
+          8649
+        ],
+        "top": [
+          [
+            19669,
+            -3.814704541582614e-06
+          ],
+          [
+            76976,
+            -12.587506294250488
+          ],
+          [
+            40539,
+            -15.281648635864258
+          ],
+          [
+            41,
+            -16.055688858032227
+          ],
+          [
+            200022,
+            -17.450565338134766
+          ],
+          [
+            508,
+            -17.55904197692871
+          ]
+        ]
+      },
+      {
+        "case": "chat-cold-invoice",
+        "input": "918e747fec6eadff7e4fd57b5d6bf74e8858014e89f0771dbc18c5c7c46919f8",
+        "peers": "36e0df3cdb800ba73dbd53460fa2bfa9a386ff70cf9efd14d800b8ed6a6e2992",
+        "step": 0,
+        "slot": 1,
+        "lengths": [
+          513,
+          8648
+        ],
+        "top": [
+          [
+            328,
+            -7.152560215217818e-07
+          ],
+          [
+            392,
+            -14.41382884979248
+          ],
+          [
+            1797,
+            -16.32811164855957
+          ],
+          [
+            5787,
+            -16.683055877685547
+          ],
+          [
+            15074,
+            -16.944978713989258
+          ],
+          [
+            2236,
+            -17.151042938232422
+          ]
+        ]
+      },
+      {
+        "case": "chat-cold-invoice",
+        "input": "adbbab2945121673b04e258387e73ee0a545441f3a3cb7db95b5b99f251cd0b2",
+        "peers": "36e0df3cdb800ba73dbd53460fa2bfa9a386ff70cf9efd14d800b8ed6a6e2992",
+        "step": 1,
+        "slot": 1,
+        "lengths": [
+          514,
+          8649
+        ],
+        "top": [
+          [
+            19669,
+            -3.814704541582614e-06
+          ],
+          [
+            76976,
+            -12.587506294250488
+          ],
+          [
+            40539,
+            -15.281648635864258
+          ],
+          [
+            41,
+            -16.055688858032227
+          ],
+          [
+            200022,
+            -17.450565338134766
+          ],
+          [
+            508,
+            -17.55904197692871
+          ]
+        ]
+      }
+    ]
+  },
+  "connect_retries": 1,
+  "connect_retry_ms": 1016.226,
+  "startup_connect_retries": 1,
+  "startup_connect_retry_ms": 1016.226,
+  "dispatch": {
+    "compact_prefill": true,
+    "mixed_graphs": 20,
+    "deferred_batches": 55,
+    "deferred_tokens": 28160,
+    "deferred_by_slot": {
+      "0": 28160
+    },
+    "batch_attention": 1,
+    "batch_gemm": [
+      "b390_cmi8_16",
+      "b390_q3k_cmi8_16"
+    ],
+    "idle_cache": {
+      "saves": 32,
+      "restores": 0,
+      "retained": 0
+    },
+    "prompt_cache": {
+      "prompts_at_peak": 8,
+      "peak_mib": 211.748,
+      "limit_mib": 1024.0
+    },
+    "cache_evictions": 0
+  }
+}
