@@ -47,6 +47,34 @@ class TokenBoundaries(unittest.TestCase):
 
 
 class QueuedRequests(unittest.TestCase):
+    def test_change_only_the_requested_history(self):
+        from unittest.mock import patch
+        def make(base, n, slot):
+            return list(range(1000*slot, 1000*slot+n+11*slot))
+        with patch.object(admission.resident, "history", make):
+            for n in (2, 4):
+                before = admission.histories(None, n)
+                for changed in range(n):
+                    after = admission.histories(None, n, changed)
+                    for i, (a, b) in enumerate(zip(before, after, strict=True)):
+                        self.assertEqual((a[:96], a[352:]), (b[:96], b[352:]))
+                        self.assertEqual(b[96:352], a[96:352][::-1] if i == changed else a[96:352])
+                for bad in (True, -1, n):
+                    with self.assertRaisesRegex(ValueError, "source history"):
+                        admission.histories(None, n, bad)
+
+    def test_no_idle_saves_is_a_distinct_control(self):
+        d = dict(read("queue-admit4"), keep_idle=True)
+        with self.assertRaisesRegex(ValueError, "Idle history was saved"):
+            admission.verify(d)
+        d["cache"] = dict(saves=0, restores=0, retained=0)
+        self.assertEqual(admission.verify(d), d["cache"])
+        for k in d["cache"]:
+            with self.assertRaises(ValueError):
+                admission.verify(dict(d, cache={**d["cache"], k: 1}))
+        with self.assertRaisesRegex(ValueError, "source history"):
+            admission.verify(dict(d, change_slot=4))
+
     def test_mixed_queue_drains(self):
         for n in (2, 4):
             for off in ("", "-off"):
