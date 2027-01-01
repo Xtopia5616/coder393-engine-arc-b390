@@ -1,0 +1,275 @@
+{
+ "profile": "b390",
+ "target": "spellbreak",
+ "runtime": "1.1.0-rc.6",
+ "files": {
+  "llama-server.exe": "3175bfe884a3ff88c33a8531ca1a51e9f29c7b79c6baff4a5e096f59e61f74a5",
+  "llama-server-impl.dll": "537602fc24c1b9b95c8444f380ca6c4466336022fb7d1e0066ccc916fbdec5f5",
+  "llama-common.dll": "e59280a85b5880fd4531da00637df8e46d2f82fe88e8a7570a51a2e4983ae592",
+  "llama.dll": "b4d98d63f5955a1f876e438e9982d59edc99e7c82bdbfa97cd3d34498a1f119e",
+  "ggml.dll": "55c5c80fac5c34c1099d6f498ed811d91e56557fd02a7a9516569bc0559ed93a",
+  "ggml-base.dll": "4e7b05d924639f92aca617d425ef70543aabf4790134ba784b23ac353eee607f",
+  "ggml-cpu.dll": "9d936f2b50fd79d836785c26ff974d9768fd2061466d2630b6e2d60d582e3a55",
+  "ggml-vulkan.dll": "64cc56ca8462759ad8ba941948ffea95622cb842f5bb6c6f598fc51079e8b05d",
+  "mtmd.dll": "413756237a31a9db8995af7b72e7456a10ba8c563b009a0b80530dea05a1b514"
+ },
+ "suite": "9acfd1e7ca09598dbd14bbda627ce84e23dce8f9",
+ "slots": 4,
+ "jobs": 4,
+ "gpu_process": {
+  "samples": 281,
+  "first": {
+   "shared_bytes": 16398848000,
+   "dedicated_bytes": 0,
+   "committed_bytes": 16398848000
+  },
+  "peak": {
+   "shared_bytes": 16667766784,
+   "dedicated_bytes": 0,
+   "committed_bytes": 16667766784
+  },
+  "interval_s": 1
+ },
+ "complete": true,
+ "min_free_mib": 1152,
+ "ready_s": 21.324,
+ "ctx": 32768,
+ "node": "v24.20.0",
+ "wall_ms": 282922,
+ "rows": [
+  {
+   "case": "ledger",
+   "fixture": "db4a4fdf0054ae3b285aad36ef9335e9d021f10d382b3c58a58e9ba9d184b8d0",
+   "ok": true,
+   "status": "verified",
+   "calls": 2,
+   "elapsedMs": 44161,
+   "input": 1227,
+   "output": 327,
+   "cached": 41,
+   "folds": 0,
+   "offloads": 0,
+   "recalls": 0,
+   "roles": [
+    "worker",
+    "reviewer"
+   ],
+   "resumed": false,
+   "stages": 1,
+   "completed": 1,
+   "repairs": 0,
+   "retries": 0,
+   "verdicts": 1,
+   "countedCalls": 0,
+   "countMismatches": 0,
+   "revision": "38c0e8b2e5b13193ae2ed1144cd7f66878d07fac1c55dc48f8e9cdea63751005",
+   "expectedChecks": [
+    1
+   ],
+   "checks": [
+    {
+     "stage": 0,
+     "ok": true,
+     "results": [
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "case": "queue",
+   "fixture": "00dcf7e366b9f87d478081b8d06d4e9cf9c780f61ab2af2d421af452b7148107",
+   "ok": true,
+   "status": "verified",
+   "calls": 4,
+   "elapsedMs": 96953,
+   "input": 3983,
+   "output": 769,
+   "cached": 553,
+   "folds": 0,
+   "offloads": 0,
+   "recalls": 0,
+   "roles": [
+    "worker",
+    "reviewer",
+    "worker",
+    "reviewer"
+   ],
+   "resumed": true,
+   "stages": 2,
+   "completed": 2,
+   "repairs": 0,
+   "retries": 0,
+   "verdicts": 2,
+   "countedCalls": 0,
+   "countMismatches": 0,
+   "revision": "6925c1c0f5b431ff515f6acf7f62fc1c2e929a9b2957d40984337b4602e7d6a6",
+   "expectedChecks": [
+    1,
+    2
+   ],
+   "checks": [
+    {
+     "stage": 0,
+     "ok": true,
+     "results": [
+      0
+     ]
+    },
+    {
+     "stage": 1,
+     "ok": true,
+     "results": [
+      0,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "case": "ranges",
+   "fixture": "324efa96cfd1862b2535621803c130cce1a890545dd7a1e410549ac69f3cac95",
+   "ok": true,
+   "status": "verified",
+   "calls": 2,
+   "elapsedMs": 81444,
+   "input": 2506,
+   "output": 550,
+   "cached": 250,
+   "folds": 0,
+   "offloads": 0,
+   "recalls": 0,
+   "roles": [
+    "worker",
+    "reviewer"
+   ],
+   "resumed": false,
+   "stages": 1,
+   "completed": 1,
+   "repairs": 0,
+   "retries": 0,
+   "verdicts": 1,
+   "countedCalls": 0,
+   "countMismatches": 0,
+   "revision": "9ac06da624e1754ac93c422e596021dc41f0c40cf4afbebd5a6f5494c1049f1d",
+   "expectedChecks": [
+    3
+   ],
+   "checks": [
+    {
+     "stage": 0,
+     "ok": true,
+     "results": [
+      0,
+      0,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "case": "stream",
+   "fixture": "1a6e48740c065f0c55d7b9711d8ead801680368544bd7fa6fc79495b62600fdb",
+   "ok": true,
+   "status": "verified",
+   "calls": 6,
+   "elapsedMs": 282764,
+   "input": 11812,
+   "output": 3286,
+   "cached": 292,
+   "folds": 0,
+   "offloads": 0,
+   "recalls": 0,
+   "roles": [
+    "worker",
+    "reviewer",
+    "worker",
+    "reviewer",
+    "worker",
+    "reviewer"
+   ],
+   "resumed": true,
+   "stages": 3,
+   "completed": 3,
+   "repairs": 0,
+   "retries": 0,
+   "verdicts": 3,
+   "countedCalls": 0,
+   "countMismatches": 0,
+   "revision": "515067214a6af502872b068b8beecd9756a7505407efe2fad6c6b69dfaf1213a",
+   "expectedChecks": [
+    1,
+    2,
+    3
+   ],
+   "checks": [
+    {
+     "stage": 0,
+     "ok": true,
+     "results": [
+      0
+     ]
+    },
+    {
+     "stage": 1,
+     "ok": true,
+     "results": [
+      0,
+      0
+     ]
+    },
+    {
+     "stage": 2,
+     "ok": true,
+     "results": [
+      0,
+      0,
+      0
+     ]
+    }
+   ]
+  }
+ ],
+ "connect_retries": 1,
+ "connect_retry_ms": 1027.49,
+ "startup_connect_retries": 1,
+ "startup_connect_retry_ms": 1027.49,
+ "dispatch": {
+  "compact_prefill": true,
+  "mixed_graphs": 12,
+  "deferred_batches": 0,
+  "deferred_tokens": 0,
+  "deferred_by_slot": {},
+  "batch_attention": 1,
+  "batch_gemm": [
+   "b390_cmi8_16",
+   "b390_cmi8_32",
+   "b390_q3k_cmi8_16",
+   "b390_q3k_cmi8_32",
+   "b390_q4k_cmf_64x32"
+  ],
+  "idle_cache": {
+   "saves": 13,
+   "restores": 4,
+   "retained": 0
+  },
+  "prompt_cache": {
+   "prompts_at_peak": 9,
+   "peak_mib": 760.303,
+   "limit_mib": 1024.0
+  },
+  "cache_evictions": 0
+ },
+ "totals": {
+  "ok": 4,
+  "calls": 14,
+  "input": 19528,
+  "output": 4932,
+  "cached": 1136,
+  "resumed": 2,
+  "verdicts": 7,
+  "repairs": 0,
+  "retries": 0,
+  "countMismatches": 0
+ }
+}
