@@ -1,6 +1,6 @@
 # coder393-engine-arc-b390
 
-[Windows x64 ZIP](https://github.com/Xtopia5616/coder393-engine-arc-b390/releases/download/v1.0.2/coder393-on-intel-arc-b390-v1.0.2-windows-x64.zip) · [Quick start](#windows-x64-release-recommended) · [中文首页](../README.md) · [Attribution](credits.md) · [Benchmark](benchmark.md) · [Model files](models.md) · [Build](../engine/README.md) · [Licensing](../NOTICE.md)
+[Stable ZIP](https://github.com/Xtopia5616/coder393-engine-arc-b390/releases/download/v1.0.2/coder393-on-intel-arc-b390-v1.0.2-windows-x64.zip) · [Multi-slot preview](https://github.com/Xtopia5616/coder393-engine-arc-b390/releases/tag/v1.1.0-rc.6) · [Quick start](#windows-x64-release-recommended) · [中文首页](../README.md) · [Attribution](credits.md) · [Benchmark](benchmark.md) · [Model files](models.md) · [Build](../engine/README.md) · [Licensing](../NOTICE.md)
 
 This Windows inference engine pairs **Muse Glimmer 1.5 30B Coder393** with a DFlash2 draft model. Its Vulkan kernels and speculative decoding are tuned for **Intel Arc B390**.
 
@@ -29,7 +29,7 @@ Xtopia (this project) requantized the draft model's feed-forward weights, shrink
 
 ## Windows x64 release (recommended)
 
-1. Download the **[v1.0.2 Windows x64 ZIP](https://github.com/Xtopia5616/coder393-engine-arc-b390/releases/download/v1.0.2/coder393-on-intel-arc-b390-v1.0.2-windows-x64.zip)** and [SHA-256 checksum](https://github.com/Xtopia5616/coder393-engine-arc-b390/releases/download/v1.0.2/coder393-on-intel-arc-b390-v1.0.2-windows-x64.zip.sha256). Extract the whole ZIP to a writable NTFS folder. The package includes the engine and embedded Python. You need an Intel driver with Vulkan support and the [Microsoft Visual C++ v14 x64 runtime](https://aka.ms/vc14/vc_redist.x64.exe).
+1. Choose the single-slot **[v1.0.2 Windows x64 ZIP](https://github.com/Xtopia5616/coder393-engine-arc-b390/releases/download/v1.0.2/coder393-on-intel-arc-b390-v1.0.2-windows-x64.zip)** and [SHA-256 checksum](https://github.com/Xtopia5616/coder393-engine-arc-b390/releases/download/v1.0.2/coder393-on-intel-arc-b390-v1.0.2-windows-x64.zip.sha256), or get the [rc.6 ZIP](https://github.com/Xtopia5616/coder393-engine-arc-b390/releases/download/v1.1.0-rc.6/coder393-engine-arc-b390-v1.1.0-rc.6-windows-x64.zip) and its [checksum](https://github.com/Xtopia5616/coder393-engine-arc-b390/releases/download/v1.1.0-rc.6/coder393-engine-arc-b390-v1.1.0-rc.6-windows-x64.zip.sha256) for one, two or four slots. Extract the whole ZIP to a writable NTFS folder. The package includes the engine and embedded Python. You need an Intel driver with Vulkan support and the [Microsoft Visual C++ v14 x64 runtime](https://aka.ms/vc14/vc_redist.x64.exe).
 2. Review the [model terms and checksums](models.md). Choose one row below and double-click its download script, then its launcher. Each pair needs about 14.9 GB. Both targets together with the shared draft use about 28.7 GB.
 3. When the server is ready, run `.\smoke-test.cmd` in a second terminal in the same folder. Expect `96` and a `stop` finish reason. Press Ctrl+C and wait for shutdown before switching models.
 
@@ -133,7 +133,9 @@ Prefill measures prompt processing. Each row compares a separate experiment. The
 
 **Release v1.0.2 uses the internal v0.5.5 policy.** [Selection criteria](validation.md#选型依据) · [Current settings](../launcher/profile.json) · [Public benchmark](benchmark.md)
 
-The v1.1.0 release candidate adds opt-in multi-request support. Build from source, then run `start-spellbreak.cmd --slots 2` or `--slots 4`. A single server shares the model and splits the total 128K context into 64K or 32K per slot. The default is still one slot. See [concurrency tests and limitations](concurrency.md).
+The [v1.1.0-rc.6 Windows package](https://github.com/Xtopia5616/coder393-engine-arc-b390/releases/tag/v1.1.0-rc.6) supports multiple requests in one inference process. Run `start-spellbreak.cmd --slots 2` or `--slots 4`. The slots share one target and draft pair and divide the 128K context equally, giving 64K or 32K per slot. The default remains one slot. Multiple clients can use the same server. The launcher prevents a second inference process. See [concurrency tests and limitations](concurrency.md).
+
+For the [Suite v0.1.3 workbench](https://github.com/Xtopia5616/coder393-suite-arc-b390/releases/tag/v0.1.3), extract both packages under the same parent directory. Run `download-spellbreak.cmd` in the engine folder. In the Suite folder, run `suite.cmd doctor --offline --slots 2` to check the installation, then `start.cmd --slots 2`. The workbench loads the model on the first task.
 
 To leave more memory for other applications, use `--cache-ram 512`. The in-memory prompt cache accepts 256, 512, 768 or 1024 MiB. Smaller budgets may evict idle conversations sooner. The model and active KV buffers still occupy memory separately, and the per-slot context stays the same.
 

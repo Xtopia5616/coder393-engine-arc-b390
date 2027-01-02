@@ -1,6 +1,10 @@
 # 更新记录
 
-## v1.1.0-rc.6（本地候选）
+## v1.1.0-rc.6（公开预发布）
+
+[Windows x64 包与 SHA-256](https://github.com/Xtopia5616/coder393-engine-arc-b390/releases/tag/v1.1.0-rc.6) · [单槽正式版](https://github.com/Xtopia5616/coder393-engine-arc-b390/releases/tag/v1.0.2) · [配套 Suite v0.1.3](https://github.com/Xtopia5616/coder393-suite-arc-b390/releases/tag/v0.1.3)
+
+本次预发布包括下列 rc.1 至 rc.6 的累计改动。默认仍用单槽。已安装 v1.0.2 的用户可以解压到新目录，复用原有权重。
 
 - 多槽内存缓存达到额度时，尝试对同一会话的主模型和草稿检查点做无损压缩。保留可用于回改的检查点，磁盘格式不变。
 - 为 B390 多槽批次优化 IQ3_S、Q3_K 和 Q4_K 投影。按完整的掩码行识别空块和整行可见块，减少分段注意力计算。
@@ -8,6 +12,7 @@
 - 连续六轮多人同时起草时，按交付量判断是否缩小草稿宽度。多槽 HTTP 空闲时每 100 毫秒检查断开，分组唤醒结果读者，修复等待其他请求时反复抢锁的问题。
 - 原生非流式补全同时请求词元编号及候选概率时，保留跨 UTF-8 字符边界的每个词元及其分数。
 - 补充独立 HTTP 连接、长历史轮换、草稿预算、缓存复用和相邻输入变化的[实测与复算](benchmarks/b390-parallel/rc6/README.md)。
+- 修正 Windows 短路径下的启动器测试，并确保首次配置 CMake 时能找到队列测试所需的源码。补充[空闲槽与内存测量](benchmarks/b390-parallel/residency/README.md)，保留日常启动设置。
 
 ## v1.1.0-rc.5（本地候选）
 

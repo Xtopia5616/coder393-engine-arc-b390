@@ -2,15 +2,36 @@
 
 这是 **Muse Glimmer 1.5 30B Coder393 的配套 Windows 推理引擎**，专为 **Intel Arc B390** 调优了 Vulkan 计算内核和 DFlash2 投机解码。
 
-**当前源码 v1.1.0-rc.6** 支持单进程 1、2、4 槽。单个会话默认使用完整的 128K 窗口。两项独立任务可以用 `start-spellbreak.cmd --slots 2`，每个槽分得 64K。候选版包含并发计算和内存提示缓存优化。下方 v1.0.2 下载仍是单槽正式版。[并发实测与使用](docs/concurrency.md) · [从源码构建](engine/README.md)
+| 使用场景 | 版本 | Windows x64 免编译包 |
+|---|---|---|
+| 单人长对话、需要完整 128K 窗口 | [v1.0.2 正式版](https://github.com/Xtopia5616/coder393-engine-arc-b390/releases/tag/v1.0.2) · 单槽 | [下载 ZIP](https://github.com/Xtopia5616/coder393-engine-arc-b390/releases/download/v1.0.2/coder393-on-intel-arc-b390-v1.0.2-windows-x64.zip) · [SHA-256](https://github.com/Xtopia5616/coder393-engine-arc-b390/releases/download/v1.0.2/coder393-on-intel-arc-b390-v1.0.2-windows-x64.zip.sha256) |
+| 两个项目同时开发、批量编辑 | [v1.1.0-rc.6 预发布](https://github.com/Xtopia5616/coder393-engine-arc-b390/releases/tag/v1.1.0-rc.6) · 1、2、4 槽 | [下载 ZIP](https://github.com/Xtopia5616/coder393-engine-arc-b390/releases/download/v1.1.0-rc.6/coder393-engine-arc-b390-v1.1.0-rc.6-windows-x64.zip) · [SHA-256](https://github.com/Xtopia5616/coder393-engine-arc-b390/releases/download/v1.1.0-rc.6/coder393-engine-arc-b390-v1.1.0-rc.6-windows-x64.zip.sha256) |
 
-**[下载 Windows x64 免编译包](https://github.com/Xtopia5616/coder393-engine-arc-b390/releases/download/v1.0.2/coder393-on-intel-arc-b390-v1.0.2-windows-x64.zip)** · [快速开始](#快速开始) · [历代优化](#历代优化) · [实测与复现](docs/benchmark.md) · [贡献与成效](docs/credits.md) · [文档索引](docs/README.md) · [English](docs/english.md)
+两版都默认单槽，包含引擎和 Python，模型单独下载。当前源码为 **v1.1.0-rc.6**。需要网页工作台、断点续跑和独立复审时，可配合 [Coder393 Suite v0.1.3](https://github.com/Xtopia5616/coder393-suite-arc-b390/releases/tag/v0.1.3) 使用。
+
+[快速开始](#快速开始) · [单进程多槽](#单进程多槽) · [历代优化](#历代优化) · [实测与复现](docs/benchmark.md) · [贡献与成效](docs/credits.md) · [文档索引](docs/README.md) · [English](docs/english.md)
 
 **主模型二选一**　[Xtopia 的 Spellbreak Q3 合并版](https://huggingface.co/Xtopia/Muse-Glimmer-1.5-30B-Coder393-EfficientThink-Spellbreak-GGUF/blob/3b50624f52d505d380af200c23b3b8419ad6ce19/Muse-Glimmer-1.5-30B-Coder393-EfficientThink-Spellbreak-Q3_LynnStyle.gguf) 或 [nerkyor 的原版 Q3](https://huggingface.co/nerkyor/Muse-Glimmer-1.5-30B-Coder393-EfficientThink/blob/3e1508a670e83a619ee9b7d932455bfc4b752ede/GGUF/Muse-Glimmer-1.5-30B-Coder393-EfficientThink-Q3_LynnStyle.gguf)。两者共用 [DFlash2 FFN Q2_K 草稿](https://huggingface.co/Xtopia/Muse-Glimmer-1.5-30B-Coder393-EfficientThink-Spellbreak-GGUF/blob/3b50624f52d505d380af200c23b3b8419ad6ce19/dflash-Muse-Glimmer-1.5-30B-Coder393-Assistant-FFN_Q2_K.gguf)。Spellbreak 已合并强度 0.5 的 LoRA，可直接启动。
 
 ## 同一台 B390 上，实际快多少
 
-**新版并发**　在一台 B390 上，216 条并发补全和聊天编辑的可见结果逐条一致，rc.6 比 rc.4 少用 15.3% 时间。混合任务的严格得分有下降，长文问答建议先用单槽。两个独立代码任务可以试双槽，四槽请先核对结果。[单路开销、并发耗时与失败样例](benchmarks/b390-parallel/rc6/README.md) · [空闲槽和内存实测](benchmarks/b390-parallel/residency/README.md)
+### 并发版的收益与限制
+
+以下对照使用同一台 B390、Spellbreak 合并版和 FFN Q2_K 草稿。时间越短越好。**216 条固定编辑请求的可见结果逐条一致，总耗时缩短 15.3%。** 包含排队、重构和长文问答的混合任务中，双槽通过数有所下降。
+
+| 对照项目 | rc.4 | rc.6 |
+|---|---:|---:|
+| [并发补全与聊天编辑](benchmarks/b390-parallel/rc6/clients.md) · 216 条合计 | 148.012 秒 | **125.362 秒** |
+| [双槽混合任务](benchmarks/b390-parallel/rc6/tasks.md) · 严格通过数 | 126/144 | 121/144 |
+| [四槽混合任务](benchmarks/b390-parallel/rc6/tasks.md) · 严格通过数 | 127/144 | 126/144 |
+| [双槽完成四个项目](benchmarks/b390-parallel/rc6/sessions.md) · 两轮合计 | 693.49 秒 | **663.67 秒** |
+| [四槽完成四个项目](benchmarks/b390-parallel/rc6/sessions.md) · 两轮合计 | 700.68 秒 | **636.86 秒** |
+
+项目对照使用当时的工作台提交 `9acfd1e`。双槽的模型调用从 32 次变为 28 次，四槽从 38 次变为 32 次。这两行是完成整批任务的时间，包含解题步骤变化。要看相同工作量下的速度，优先看第一行。
+
+### 单槽与官方版本对照
+
+下面保留 v1.0.1 使用 nerkyor 原版主模型、32K 窗口的历史结果。
 
 **长文预填充**　首次读入 9,507 个词元用时 **12.82 秒**，官方最快一组为 27.51 秒，输入吞吐约为其 **2.15 倍**。
 
@@ -41,7 +62,7 @@
 
 ### 方式一　下载 Release（推荐）
 
-1. 下载 [v1.0.2 Windows x64 ZIP](https://github.com/Xtopia5616/coder393-engine-arc-b390/releases/download/v1.0.2/coder393-on-intel-arc-b390-v1.0.2-windows-x64.zip)（约 28 MB），完整解压到可写的 NTFS 目录。包内含引擎和 Python，无需编译。[SHA-256](https://github.com/Xtopia5616/coder393-engine-arc-b390/releases/download/v1.0.2/coder393-on-intel-arc-b390-v1.0.2-windows-x64.zip.sha256) · [驱动与运行库](docs/windows.md)
+1. 从[正式版](https://github.com/Xtopia5616/coder393-engine-arc-b390/releases/tag/v1.0.2)或[多槽预发布版](https://github.com/Xtopia5616/coder393-engine-arc-b390/releases/tag/v1.1.0-rc.6)选择文件名以 `windows-x64.zip` 结尾的附件，下载配套的 `.sha256`，核对后解压到新的可写 NTFS 目录。GitHub 的 `Source code` 包仅供自行编译。[驱动与校验方法](docs/windows.md)
 2. 阅读[模型条款](docs/models.md)，按下表选一行，先双击下载脚本，再双击启动脚本。首次下载约 14.9 GB。已有模型可[直接指定路径](docs/models.md#使用已有文件)。
 3. 服务就绪后，在解压目录另开 PowerShell 运行 `.\smoke-test.cmd`，预期答案为 `96`。切换模型前按 Ctrl+C 停止当前服务。
 
@@ -51,6 +72,33 @@
 | [Xtopia Spellbreak 合并版](https://huggingface.co/Xtopia/Muse-Glimmer-1.5-30B-Coder393-EfficientThink-Spellbreak-GGUF) | `download-spellbreak.cmd` | `start-spellbreak.cmd` |
 
 两个入口共用草稿，主模型分开保存。想在自己的机器上测速，可在服务就绪后双击 `prefill-test.cmd`，默认跑三次并显示中位数。[预填充对比](docs/benchmark.md#prefill) · [功能复测](docs/validation.md#v102)
+
+### 单进程多槽
+
+rc.6 只加载一份主模型和一份草稿。按需求选一行，在解压目录的 PowerShell 里运行。使用 nerkyor 原版时把 `start-spellbreak.cmd` 换成 `start.cmd`。
+
+| 同时处理 | Spellbreak 启动命令 | 总窗口 128K 时每槽 |
+|---|---|---:|
+| 一条长会话 | `.\start-spellbreak.cmd` | 128K |
+| 两个独立项目 | `.\start-spellbreak.cmd --slots 2` | 64K |
+| 四条较短任务 | `.\start-spellbreak.cmd --slots 4` | 32K |
+
+**双槽只用一路会慢多少？** 同版六轮中位数对照中，1K 提示少用 4.22% 时间，4K 至 60K 的五档多用 1.42% 至 3.71%，36 条续写逐条相同。空槽的窗口不会借给另一槽。单个任务需要超过 64K 时选单槽。[测试条件与逐档耗时](benchmarks/b390-parallel/rc6/README.md)
+
+**能否用两个双槽进程代替四槽？** 两个客户端可以同时连接同一服务。启动器只允许一个推理服务，换端口也一样。在这台 32 GB 共享内存的 B390 上，单进程可以共享模型、合并请求，并在条件满足时复用相同前缀。需要四路并发时用 `--slots 4`。[内存估算与进程边界](docs/concurrency.md#多个客户端和多个推理进程)
+
+内存紧张时，可用 `.\start-spellbreak.cmd --slots 2 --context 65536 --cache-ram 256`，每槽 32K。旧提示可能需要重算。切换配置前按 Ctrl+C，等旧服务退出。[并发用法](docs/concurrency.md) · [空闲槽与内存实测](benchmarks/b390-parallel/residency/README.md)
+
+### 配合 Suite 工作台
+
+把 [Engine rc.6](https://github.com/Xtopia5616/coder393-engine-arc-b390/releases/download/v1.1.0-rc.6/coder393-engine-arc-b390-v1.1.0-rc.6-windows-x64.zip) 和 [Suite v0.1.3](https://github.com/Xtopia5616/coder393-suite-arc-b390/releases/download/v0.1.3/coder393-suite-arc-b390-v0.1.3-windows-x64.zip) 分别解压到同一个父目录，让 `coder393-engine-arc-b390` 与 `coder393-suite-arc-b390` 成为同级文件夹。在引擎目录运行 `download-spellbreak.cmd` 准备工作台默认模型，然后进入工作台目录。
+
+```powershell
+.\suite.cmd doctor --offline --slots 2
+.\start.cmd --slots 2
+```
+
+第一条命令只检查本地安装。第二条打开 [127.0.0.1:8393](http://127.0.0.1:8393)，首次提交任务时按需启动引擎，也可复用已在运行的匹配服务。只对可信项目启用自动验收。[Suite 使用指南](https://github.com/Xtopia5616/coder393-suite-arc-b390#第一次使用)
 
 ### 方式二　从源码构建
 
@@ -123,6 +171,22 @@ OpenAI 兼容基址为 `http://127.0.0.1:8093/v1`，按 Ctrl+C 停止。**配套
 | v0.5.4 | 复用中文原文，用近期已确认的用词帮助预测 | 三次编辑补全 40.97 → 51.65 tps，验证 55 → 40 轮 |
 | v0.5.5 | 用主模型评分校准后续候选，识别明确的替换指令 | 九次编辑 42.46 → 44.81 tps，接受率 76.25% → 78.02% |
 | v0.5.6 实验 | 用主模型评分训练首位选择器，重排 16 个候选 | 128K 窗口下八段新续写 9.26 → 9.28 tps，平均每段省约 17 毫秒，未合入 |
+
+### 从单槽正式版到多槽并发
+
+v1.0.0 开始使用公开版本号。v1.1.0 的六轮候选实验中，rc.1 到 rc.5 是开发阶段的对照，当前多槽下载为 [rc.6](https://github.com/Xtopia5616/coder393-engine-arc-b390/releases/tag/v1.1.0-rc.6)。下表每行按该轮自己的条件比较。
+
+| 阶段 | 主要改动 | 当轮观察 |
+|---|---|---|
+| [v1.0.0](CHANGELOG.md#v100) | 固定 llama.cpp b13681，把内部 v0.5.5 策略、启动器和模型校验合并到同一项目 | 保留单槽 128K、Q4_0 KV 和 256 MiB 物理内存停止线 |
+| [v1.0.1](benchmarks/b390-32k/v1.0.1/README.md) | 避免单行补全在正文前后生成额外的聊天轮次 | 同一组可判分补全从 5/10 到 10/10，原有 29 项回归通过 |
+| [v1.0.2](docs/validation.md#v102) | 增加 Spellbreak 合并版入口，修复单行编辑写完后重复要求的问题 | Spellbreak 从 9/10 到 10/10，原版仍为 10/10 |
+| [v1.1.0-rc.1](benchmarks/b390-parallel/rc1/README.md) | 单进程支持多槽，各槽分开维护草稿状态，在相同前缀处分叉 | 128K 总窗口可分为 2 × 64K 或 4 × 32K，记录空正文与判分偏差 |
+| [rc.2](benchmarks/b390-parallel/rc2/README.md) | 按当前请求确定共享边界，合并缓存副本中过近的检查点 | 同一构建三轮正式测试，单、双、四槽分别通过 72、71、72 项，满分各 72 |
+| [rc.3](benchmarks/b390-parallel/rc3/README.md) | 隔离不同请求的量化缩放，修正完整前缀和滑窗复用 | 双、四槽各通过 70/72，均保留两次长提示追问空回复 |
+| [rc.4](benchmarks/b390-parallel/rc4/README.md) | 保留系统提示检查点，合批处理短后缀，允许各槽独立复用原文 | 两条代码请求同时提交，单槽 10.843 秒，双槽 8.017 秒 |
+| [rc.5](benchmarks/b390-parallel/rc5/README.md) | 按请求收集有效 KV 行，分开计算长提示和短回复的注意力 | 两路各 8K 的冷读和续写合计由 rc.4 的 30.530 秒降至 26.418 秒 |
+| [rc.6](benchmarks/b390-parallel/rc6/README.md) | 内存紧张时无损压缩检查点，优化批量投影、验证和请求唤醒 | 对照 rc.4，216 条固定补全与编辑总耗时减少 15.3%，混合负载仍需逐项复验 |
 
 [选型和验证](docs/validation.md#选型依据) · [当前生效的配置](launcher/profile.json) · [复跑公开基准](docs/benchmark.md)
 
