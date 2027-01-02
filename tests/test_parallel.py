@@ -587,7 +587,7 @@ class ParallelProfileTests(unittest.TestCase):
                 self.assertEqual(Path(run.command(slots=2)[0][0]), run.SERVER)
                 alt.write_bytes(b"test")
                 cmd, _ = run.command(slots=2)
-                self.assertEqual(Path(cmd[0]), alt)
+                self.assertEqual(Path(cmd[0]), alt.resolve())
                 self.assertEqual(Path(run.command(slots=1)[0][0]), run.SERVER)
                 with self.assertRaisesRegex(ValueError, "multi-slot"):
                     run.validate_parallel(cmd)
