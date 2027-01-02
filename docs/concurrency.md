@@ -43,6 +43,8 @@ nerkyor 原版使用 `start.cmd`，可传同样的选项。Spellbreak 使用已�
 
 [按槽数对照](../benchmarks/b390-parallel/rc6/README.md) · [保留提示缓存](../benchmarks/b390-parallel/rc6/misses.md) · [强制重读](../benchmarks/b390-parallel/rc6/replays.md) · [十组并发请求](../benchmarks/b390-parallel/rc6/tasks.md) · [工作台四个项目](../benchmarks/b390-parallel/rc6/sessions.md)
 
+[空闲槽和内存实测](../benchmarks/b390-parallel/residency/README.md)另测了 25 轮。总窗口 64K、内存提示缓存 256 MiB 时，双槽保留空闲历史对固定任务几乎没有帮助。四槽反复回退时重算量下降，但连续追加略慢，真实项目仍遇到过内存保护。实验脚本可以单独试用这些选项。日常启动器保持原设置。
+
 ### 请求进来时
 
 同一进程内，双槽和四槽按原规则选择槽位。纯文本请求在适用的内存缓存配置下，可以等当前已入队的请求都检查过后，再把其他空闲历史存回内存。直接续写要求匹配槽内的完整历史。存在更合适的缓存、需要更换前缀或输入不兼容时，先完成保存再重新选槽。仍有其他空闲槽时，在下一次计算前完成转存。
