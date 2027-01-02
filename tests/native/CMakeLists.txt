@@ -1,7 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
 project(coder393_policy_tests LANGUAGES CXX)
 enable_testing()
-add_subdirectory(queue)
 find_package(Python3 3.10 REQUIRED COMPONENTS Interpreter)
 if(MSVC)
   add_compile_options(/utf-8)
@@ -9,6 +8,7 @@ endif()
 
 set(ENGINE "${CMAKE_CURRENT_SOURCE_DIR}/../../build/llama.cpp" CACHE PATH "Prepared llama.cpp source")
 set(COMMON "${ENGINE}/common")
+add_subdirectory(queue)
 # Opt in after the full engine build. Use its exact shader binary.
 set(B390_SPV "" CACHE PATH "Directory containing the B390 shader headers from the full build")
 if(B390_SPV)
